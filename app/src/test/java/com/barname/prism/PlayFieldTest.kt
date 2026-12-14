@@ -1,7 +1,10 @@
 package com.barname.prism
 
 import com.barname.prism.audio.SynthEngine
+import com.barname.prism.model.ChordMode
+import com.barname.prism.model.ChordNames
 import com.barname.prism.model.Notes
+import com.barname.prism.model.Strum
 import com.barname.prism.model.Scales
 import com.barname.prism.ui.play.PlayField
 import com.barname.prism.ui.play.PlayLayout
@@ -12,7 +15,14 @@ import org.junit.Test
 
 /** Records what the play surface asks of the engine. */
 private class RecordingEngine : SynthEngine {
-    data class Event(val kind: String, val slot: Int, val note: Float = 0f, val timbre: Float = 0f)
+    data class Event(
+        val kind: String,
+        val slot: Int,
+        val note: Float = 0f,
+        val timbre: Float = 0f,
+        val delay: Float = 0f,
+        val gain: Float = 1f,
+    )
 
     val events = mutableListOf<Event>()
     val gates = BooleanArray(SynthEngine.SLOTS)
@@ -20,8 +30,8 @@ private class RecordingEngine : SynthEngine {
     override fun start() = true
     override fun stop() = Unit
     override fun setParam(id: Int, value: Float) = Unit
-    override fun noteOn(slot: Int, note: Float, timbre: Float) {
-        events += Event("on", slot, note, timbre)
+    override fun noteOn(slot: Int, note: Float, timbre: Float, delay: Float, gain: Float) {
+        events += Event("on", slot, note, timbre, delay, gain)
         gates[slot] = true
     }
     override fun noteMove(slot: Int, note: Float, timbre: Float) {
@@ -168,5 +178,112 @@ class PlayFieldTest {
         field.up(1, now = 0)
         repeat(60) { field.update(now = 1_000_000_000L) }
         assertTrue(field.touches.isEmpty())
+    }
+
+    @Test
+    fun layoutKnowsScaleDegreesBeyondItsLanes() {
+        assertEquals(listOf(0, 2, 4, 5, 7, 9, 11), layout.steps.toList())
+        assertEquals(48, layout.degreeNote(0))
+        assertEquals(62, layout.degreeNote(8))   // D4, past the last lane
+        assertEquals(47, layout.degreeNote(-1))  // B2, below the first lane
+    }
+
+    @Test
+    fun triadsAreBuiltFromTheScale() {
+        field.chordMode = ChordMode.Triad
+        field.down(1, x = 50f, y = 200f, now = 0)     // C
+        assertEquals(listOf(48f, 52f, 55f), engine.events.filter { it.kind == "on" }.map { it.note })
+        assertEquals("C", field.touches.single().label)
+        field.down(2, x = 150f, y = 200f, now = 0)    // D: D F A
+        assertEquals(listOf(50f, 53f, 57f), engine.events.filter { it.kind == "on" }.drop(3).map { it.note })
+        assertEquals("Dm", field.touches.last().label)
+    }
+
+    @Test
+    fun chordVoicesHaveTheirOwnSlotsAndBalancedGain() {
+        field.chordMode = ChordMode.Seventh
+        field.down(1, x = 450f, y = 200f, now = 0)    // G7: G B D F
+        val ons = engine.events.filter { it.kind == "on" }
+        assertEquals(listOf(55f, 59f, 62f, 65f), ons.map { it.note })
+        assertEquals(4, ons.map { it.slot }.toSet().size)
+        assertTrue(ons.all { it.gain < 1f })
+        assertEquals("G7", field.touches.single().label)
+        field.up(1, now = 10)
+        assertEquals(ons.map { it.slot }.toSet(), engine.events.filter { it.kind == "off" }.map { it.slot }.toSet())
+    }
+
+    @Test
+    fun strumDelaysEachVoiceInTurn() {
+        field.chordMode = ChordMode.Triad
+        field.strum = Strum.Slow
+        field.down(1, x = 50f, y = 200f, now = 0)
+        val delays = engine.events.filter { it.kind == "on" }.map { it.delay }
+        assertEquals(0f, delays[0], 1e-6f)
+        assertEquals(Strum.Slow.secondsPerNote, delays[1], 1e-6f)
+        assertEquals(Strum.Slow.secondsPerNote * 2, delays[2], 1e-6f)
+    }
+
+    @Test
+    fun slidingASnappedChordReVoicesItForTheNewDegree() {
+        field.chordMode = ChordMode.Triad
+        field.down(1, x = 50f, y = 200f, now = 0)
+        field.move(1, x = 350f, y = 200f)             // F: F A C
+        val moves = engine.events.takeLast(3).map { it.note }
+        assertEquals(listOf(53f, 57f, 60f), moves)
+        assertEquals("F", field.touches.single().label)
+    }
+
+    @Test
+    fun ninthsUseJazzShellVoicings() {
+        field.chordMode = ChordMode.Ninth
+        field.down(1, x = 150f, y = 200f, now = 0)    // D F C E
+        assertEquals(listOf(50f, 53f, 60f, 64f), engine.events.filter { it.kind == "on" }.map { it.note })
+        assertEquals("Dm9", field.touches.single().label)
+    }
+
+    @Test
+    fun chordNamesReadNaturally() {
+        assertEquals("Cmaj7", ChordNames.name(60, intArrayOf(0, 4, 7, 11)))
+        assertEquals("Bm7♭5", ChordNames.name(59, intArrayOf(0, 3, 6, 10)))
+        assertEquals("Fmaj9", ChordNames.name(53, intArrayOf(0, 4, 11, 14)))
+        assertEquals("G7♭9", ChordNames.name(55, intArrayOf(0, 4, 10, 13)))
+        assertEquals("E5", ChordNames.name(52, intArrayOf(0, 7, 12)))
+        assertEquals("C7sus4", ChordNames.name(48, intArrayOf(0, 5, 10)))
+        assertEquals("Caug", ChordNames.name(48, intArrayOf(0, 4, 8)))
+        assertEquals("C4", ChordNames.name(60, intArrayOf(0)))
+    }
+
+    @Test
+    fun aFullChordLoadStealsWholeTouches() {
+        field.chordMode = ChordMode.Seventh
+        // Six four-note chords fill all 24 slots; the seventh steals the oldest.
+        for (i in 0 until 7) field.down(i.toLong(), x = 50f + i * 100f, y = 200f, now = i.toLong())
+        assertEquals(4, engine.events.count { it.kind == "off" })
+        assertEquals(6, field.touches.count { it.sounding })
+    }
+
+    @Test
+    fun positionOfInvertsNoteAt() {
+        // Lane centres, points between them and beyond both edges map back exactly.
+        for (p in listOf(-0.75f, 0f, 0.5f, 2f, 3.4f, 6.9f, 7f, 8.25f)) {
+            assertEquals(p, layout.positionOf(layout.noteAt(p)), 1e-4f)
+        }
+        // Chord voices above the surface land past its right edge.
+        assertTrue(layout.positionOf(notes.last() + 4f) > notes.lastIndex)
+    }
+
+    @Test
+    fun strummedChordsRememberTheirSpacingAndAge() {
+        field.chordMode = ChordMode.Triad
+        field.strum = Strum.Harp
+        field.down(1, x = 50f, y = 200f, now = 0)
+        val t = field.touches.single()
+        assertEquals(Strum.Harp.secondsPerNote, t.strumSeconds, 0f)
+        repeat(6) { field.update(now = 0, dt = 0.05f) }
+        assertEquals(0.3f, t.age, 1e-4f)
+        // A single note never strums.
+        field.chordMode = ChordMode.Off
+        field.down(2, x = 450f, y = 200f, now = 1)
+        assertEquals(0f, field.touches.last().strumSeconds, 0f)
     }
 }

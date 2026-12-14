@@ -34,8 +34,10 @@ class MainActivity : ComponentActivity() {
             contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
         ) == 0f
 
+        // The opening light show plays once per launch, not on rotation.
+        val showIntro = savedInstanceState == null
         setContent {
-            PrismApp(app.controller, app.field, reducedMotion)
+            PrismApp(app.controller, app.field, reducedMotion, showIntro = showIntro)
         }
     }
 

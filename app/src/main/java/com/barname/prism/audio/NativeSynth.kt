@@ -7,7 +7,8 @@ class NativeSynth : SynthEngine {
     override fun start(): Boolean = nativeStart(handle)
     override fun stop() = nativeStop(handle)
     override fun setParam(id: Int, value: Float) = nativeSetParam(handle, id, value)
-    override fun noteOn(slot: Int, note: Float, timbre: Float) = nativeNoteOn(handle, slot, note, timbre)
+    override fun noteOn(slot: Int, note: Float, timbre: Float, delay: Float, gain: Float) =
+        nativeNoteOn(handle, slot, note, timbre, delay, gain)
     override fun noteMove(slot: Int, note: Float, timbre: Float) = nativeNoteMove(handle, slot, note, timbre)
     override fun noteOff(slot: Int) = nativeNoteOff(handle, slot)
     override fun allNotesOff() = nativeAllNotesOff(handle)
@@ -26,7 +27,7 @@ class NativeSynth : SynthEngine {
         @JvmStatic external fun nativeStart(handle: Long): Boolean
         @JvmStatic external fun nativeStop(handle: Long)
         @JvmStatic external fun nativeSetParam(handle: Long, id: Int, value: Float)
-        @JvmStatic external fun nativeNoteOn(handle: Long, slot: Int, note: Float, timbre: Float)
+        @JvmStatic external fun nativeNoteOn(handle: Long, slot: Int, note: Float, timbre: Float, delay: Float, gain: Float)
         @JvmStatic external fun nativeNoteMove(handle: Long, slot: Int, note: Float, timbre: Float)
         @JvmStatic external fun nativeNoteOff(handle: Long, slot: Int)
         @JvmStatic external fun nativeAllNotesOff(handle: Long)

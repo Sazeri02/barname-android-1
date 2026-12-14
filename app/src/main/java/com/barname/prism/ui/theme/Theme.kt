@@ -27,6 +27,16 @@ object PrismColors {
     val spectrum: List<Color> = List(13) { PitchColors.glow(it.toFloat()) }
 
     fun spectrumBrush(): Brush = Brush.horizontalGradient(spectrum)
+
+    /** Fill for glass controls: lit from above, settling into the night. */
+    val glassFill: Brush = Brush.verticalGradient(
+        listOf(Color(0xFF2A2E66).copy(alpha = 0.82f), Dusk.copy(alpha = 0.74f), InkDeep.copy(alpha = 0.7f)),
+    )
+
+    /** Rim of glass controls: a bright top edge fading round the sides. */
+    val glassRim: Brush = Brush.verticalGradient(
+        listOf(Paper.copy(alpha = 0.26f), Paper.copy(alpha = 0.06f), Paper.copy(alpha = 0.10f)),
+    )
 }
 
 object PrismType {
@@ -55,12 +65,24 @@ object PrismType {
         fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 24.sp,
         color = PrismColors.Paper,
     )
+    val chordBloom = TextStyle(
+        fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp,
+        letterSpacing = (-0.01).em, color = PrismColors.Paper,
+    )
+    val bubble = TextStyle(
+        fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 15.sp,
+        color = PrismColors.Paper,
+    )
     val control = TextStyle(
         fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 15.sp,
         letterSpacing = 0.01.em,
     )
     val label = TextStyle(
         fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 13.sp,
+        letterSpacing = 0.02.em, color = PrismColors.Mist,
+    )
+    val caption = TextStyle(
+        fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 12.sp,
         letterSpacing = 0.02.em, color = PrismColors.Mist,
     )
     val value = TextStyle(

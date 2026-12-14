@@ -38,8 +38,9 @@ Java_com_barname_prism_audio_NativeSynth_nativeSetParam(JNIEnv*, jclass, jlong h
 
 JNIEXPORT void JNICALL
 Java_com_barname_prism_audio_NativeSynth_nativeNoteOn(JNIEnv*, jclass, jlong handle, jint slot,
-                                                       jfloat note, jfloat timbre) {
-    engine(handle)->synth().noteOn(slot, note, timbre);
+                                                       jfloat note, jfloat timbre, jfloat delay,
+                                                       jfloat gain) {
+    engine(handle)->synth().noteOn(slot, note, timbre, delay, gain);
 }
 
 JNIEXPORT void JNICALL

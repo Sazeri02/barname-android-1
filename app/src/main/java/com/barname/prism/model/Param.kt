@@ -44,7 +44,13 @@ enum class Param(
     ReverbMix(20, "Reverb", 0f, 1f, 0.3f),
     Volume(21, "Volume", 0f, 1f, 0.8f),
     Drive(22, "Drive", 0f, 1f, 0.15f),
-    FilterDecay(23, "Env decay", 0.02f, 3f, 0.5f, Curve.Exponential, Display.Seconds);
+    FilterDecay(23, "Env decay", 0.02f, 3f, 0.5f, Curve.Exponential, Display.Seconds),
+    Engine(24, "Engine", 0f, 5f, 0f),
+    Color(25, "Color", 0f, 1f, 0.5f),
+    Tremolo(26, "Tremolo", 0f, 1f, 0f),
+    TremoloRate(27, "Rotor", 0.5f, 9f, 4.5f, Curve.Exponential, Display.Rate),
+    Shimmer(28, "Shimmer", 0f, 1f, 0f),
+    Tape(29, "Tape", 0f, 1f, 0f);
 
     enum class Display { Percent, Hertz, Seconds, Rate, Wave }
 

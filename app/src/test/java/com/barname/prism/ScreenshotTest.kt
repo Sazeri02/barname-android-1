@@ -5,6 +5,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.barname.prism.audio.PreviewSynth
+import com.barname.prism.model.ChordMode
+import com.barname.prism.model.Presets
+import com.barname.prism.model.Strum
 import com.barname.prism.model.SynthController
 import com.barname.prism.ui.PrismApp
 import com.barname.prism.ui.play.PlayField
@@ -31,14 +34,20 @@ class ScreenshotTest {
     private lateinit var controller: SynthController
     private lateinit var field: PlayField
 
-    private fun launch(panelOpen: Boolean = false, configure: SynthController.() -> Unit = {}) {
+    private fun launch(
+        panelOpen: Boolean = false,
+        intro: Boolean = false,
+        configure: SynthController.() -> Unit = {},
+    ) {
         val engine = PreviewSynth()
         controller = SynthController(engine).apply(configure)
         field = PlayField(engine)
         compose.mainClock.autoAdvance = false
-        compose.setContent { PrismApp(controller, field, initialPanelOpen = panelOpen) }
+        compose.setContent { PrismApp(controller, field, initialPanelOpen = panelOpen, showIntro = intro) }
         frames(100)
     }
+
+    private fun SynthController.preset(name: String) = loadPreset(Presets.indexOf(name))
 
     private fun frames(ms: Long) {
         compose.mainClock.advanceTimeBy(ms)
@@ -90,8 +99,44 @@ class ScreenshotTest {
     }
 
     @Test
+    fun jazzChords() {
+        launch {
+            preset("Suitcase keys")
+            root = 2
+            scaleIndex = 2 // Dorian
+            chordMode = ChordMode.Ninth
+            strum = Strum.Slow
+        }
+        down(1, 0.05f, 0.66f)
+        frames(160)
+        down(2, 0.25f, 0.36f)
+        frames(400)
+        capture("jazz-chords")
+    }
+
+    @Test
+    fun chordPopover() {
+        launch {
+            preset("Velvet voices")
+            root = 5
+            scaleIndex = 0
+            chordMode = ChordMode.Seventh
+        }
+        compose.onNodeWithContentDescription("Chords and strum").performClick()
+        frames(400)
+        capture("chords")
+    }
+
+    @Test
+    fun intro() {
+        launch(intro = true) { preset("Horizon") }
+        frames(900)
+        capture("intro")
+    }
+
+    @Test
     fun soundPanel() {
-        launch(panelOpen = true)
+        launch(panelOpen = true) { preset("Smoky vibes") }
         down(1, 0.35f, 0.18f)
         slide(1, 0.33f, 0.2f, 0.35f, 0.18f, steps = 6)
         frames(300)
@@ -119,7 +164,7 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
     fun tablet() {
-        launch(panelOpen = true) { loadPreset(2) }
+        launch(panelOpen = true) { preset("Club organ") }
         down(1, 0.2f, 0.25f)
         down(2, 0.45f, 0.18f)
         down(3, 0.7f, 0.22f)
@@ -132,7 +177,7 @@ class ScreenshotTest {
         launch {
             fretless = true
             hold = true
-            loadPreset(5)
+            preset("Ether choir")
         }
         frames(50)
         down(1, 0.22f, 0.62f)

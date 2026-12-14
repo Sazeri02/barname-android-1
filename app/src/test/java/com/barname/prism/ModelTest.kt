@@ -1,5 +1,7 @@
 package com.barname.prism
 
+import com.barname.prism.model.Category
+import com.barname.prism.model.Engine
 import com.barname.prism.model.Notes
 import com.barname.prism.model.Param
 import com.barname.prism.model.PitchColors
@@ -13,8 +15,9 @@ import org.junit.Test
 class ModelTest {
     @Test
     fun paramIdsMatchTheNativeEnum() {
-        // app/src/main/cpp/dsp/Params.h numbers parameters 0..23 in declaration order.
-        assertEquals((0 until 24).toList(), Param.entries.map { it.id }.sorted())
+        // app/src/main/cpp/dsp/Params.h numbers parameters 0..29 in declaration order.
+        assertEquals((0 until 30).toList(), Param.entries.map { it.id }.sorted())
+        assertEquals(Param.entries.map { it.ordinal }, Param.entries.map { it.id })
         assertEquals(Param.entries.size, Param.entries.map { it.id }.toSet().size)
     }
 
@@ -51,6 +54,27 @@ class ModelTest {
         assertEquals("75%", Param.Sustain.format(0.75f))
         assertEquals("Saw", Param.Shape.format(2f))
         assertEquals("Tri/Saw", Param.Shape.format(1.5f))
+    }
+
+    @Test
+    fun everyEngineHasSoundsInTheLibrary() {
+        for (engine in Engine.entries) {
+            assertTrue(engine.label, Presets.all.any { it.engine == engine })
+        }
+        for (category in Category.entries) {
+            assertTrue(category.label, Presets.all.count { it.category == category } >= 6)
+        }
+        assertEquals(Presets.all.size, Presets.all.map { it.name }.toSet().size)
+    }
+
+    @Test
+    fun engineColourKnobsReadAsMaterials() {
+        assertEquals("Vibes", Engine.Mallet.formatColor(0.5f))
+        assertEquals("Bell", Engine.Mallet.formatColor(1f))
+        assertEquals("Oo", Engine.Choir.formatColor(0f))
+        assertEquals("Ah", Engine.Choir.formatColor(0.5f))
+        assertEquals("Jazz", Engine.Organ.formatColor(0.25f))
+        assertEquals("45%", Engine.Keys.formatColor(0.45f))
     }
 
     @Test

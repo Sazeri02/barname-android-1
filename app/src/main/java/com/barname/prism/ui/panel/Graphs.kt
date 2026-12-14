@@ -14,10 +14,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.barname.prism.model.Engine
 import com.barname.prism.model.Param
 import com.barname.prism.model.SynthController
 import com.barname.prism.ui.theme.PrismColors
+import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
@@ -170,15 +173,33 @@ fun EnvelopeGraph(controller: SynthController, accent: Color, modifier: Modifier
     }
 }
 
-/** Pitch over time: a glide into the note, then vibrato fading in. */
+/**
+ * Pitch over time: a glide into the note, then vibrato fading in. The band
+ * along the bottom is loudness, rippling with the tremolo's rotor.
+ */
 @Composable
 fun MotionGraph(controller: SynthController, accent: Color, modifier: Modifier = Modifier) {
     val glide = controller[Param.Glide]
     val depth = controller[Param.VibratoDepth]
     val rate = controller[Param.VibratoRate]
+    val tremolo = controller[Param.Tremolo]
+    val rotor = controller[Param.TremoloRate]
     Canvas(modifier) {
         graphFrame()
         val seconds = 1.6f
+        if (tremolo > 0.01f) {
+            val band = Path()
+            val m = 120
+            band.moveTo(0f, size.height)
+            for (i in 0..m) {
+                val t = i.toFloat() / m * seconds
+                val v = 0.26f * (1f - tremolo * 0.5f * (1f + sin(2f * PI.toFloat() * rotor * t)))
+                band.lineTo(i.toFloat() / m * size.width, size.height * (1f - v))
+            }
+            band.lineTo(size.width, size.height)
+            band.close()
+            drawPath(band, Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f), accent.copy(alpha = 0.05f)), size.height * 0.7f, size.height))
+        }
         val path = Path()
         val n = 160
         val tau = (glide / 3f).coerceAtLeast(0.004f)
@@ -223,6 +244,23 @@ fun SpaceGraph(controller: SynthController, accent: Color, modifier: Modifier = 
             tail,
             Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f), accent.copy(alpha = 0.04f)), 0f, size.height),
         )
+        // Shimmer: the tail rising an octave at a time, as glints above it.
+        val shimmer = controller[Param.Shimmer]
+        if (shimmer > 0.01f) {
+            val count = (4 + shimmer * 22f).toInt()
+            for (i in 0 until count) {
+                val f = (i * 0.618034f) % 1f
+                val t = 0.1f + f * 0.85f
+                val rise = (i % 5) / 5f
+                val y = size.height * (0.75f - 0.6f * rise - 0.15f * t)
+                drawCircle(
+                    accent, radius = (0.8f + 1.2f * (1f - rise)).dp.toPx(),
+                    center = Offset(t * size.width, y.coerceAtLeast(2f)),
+                    alpha = (0.25f + 0.6f * shimmer) * (1f - t * 0.6f),
+                    blendMode = BlendMode.Plus,
+                )
+            }
+        }
         val stroke = 2.dp.toPx()
         drawLine(accent, Offset(stroke, size.height), Offset(stroke, size.height * 0.06f), stroke, StrokeCap.Round)
         var t = time
@@ -259,5 +297,192 @@ fun VolumeGraph(controller: SynthController, accent: Color, modifier: Modifier =
                 alpha = if (on > 0f) 0.25f + 0.75f * on else 0.08f,
             )
         }
+    }
+}
+
+/** What the current engine is doing, drawn the way a player would picture it. */
+@Composable
+fun SourceGraph(controller: SynthController, accent: Color, modifier: Modifier = Modifier) {
+    val color = controller[Param.Color]
+    when (controller.source) {
+        Engine.Analog -> WaveGraph(controller, accent, modifier)
+        Engine.Keys -> KeysGraph(color, accent, modifier)
+        Engine.Pluck -> PluckGraph(color, controller[Param.Decay], accent, modifier)
+        Engine.Organ -> OrganGraph(color, accent, modifier)
+        Engine.Mallet -> MalletGraph(color, accent, modifier)
+        Engine.Choir -> ChoirGraph(color, accent, modifier)
+    }
+}
+
+/** An electric piano note: the bark of the attack settling into a pure tone. */
+@Composable
+private fun KeysGraph(bark: Float, accent: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        graphFrame()
+        val mid = size.height / 2f
+        val amp = size.height * 0.44f
+        val path = Path()
+        val envelope = Path()
+        val n = 220
+        val cycles = 7f
+        for (i in 0..n) {
+            val t = i.toFloat() / n
+            val env = exp(-t * 1.3f)
+            val index = (0.3f + 3.2f * bark) * exp(-t * 3f)
+            val ph = 2f * PI.toFloat() * cycles * t
+            val tine = 0.18f * bark * sin(ph * 14f) * exp(-t * 9f)
+            val v = (sin(ph + index * sin(ph)) + tine) * env
+            val x = t * size.width
+            if (i == 0) path.moveTo(x, mid - v * amp) else path.lineTo(x, mid - v * amp)
+            if (i == 0) envelope.moveTo(x, mid - env * amp) else envelope.lineTo(x, mid - env * amp)
+        }
+        drawPath(envelope, accent, alpha = 0.3f, style = Stroke(1.dp.toPx()))
+        strokeAndFill(path, accent, mid, closeFill = false)
+    }
+}
+
+/** A plucked string: bright at first, its upper harmonics dying away. */
+@Composable
+private fun PluckGraph(bright: Float, decay: Float, accent: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        graphFrame()
+        val mid = size.height / 2f
+        val amp = size.height * 0.46f
+        val ring = (decay * 2.5f).coerceAtLeast(0.08f)
+        val path = Path()
+        val n = 260
+        val cycles = 8f
+        for (i in 0..n) {
+            val t = i.toFloat() / n
+            val ph = 2f * PI.toFloat() * cycles * t
+            var v = 0f
+            for (k in 1..8) {
+                val damp = exp(-t * (0.6f + k * k * (1.15f - bright) * 0.5f) / ring)
+                v += sin(ph * k) / k * damp
+            }
+            v *= 0.62f
+            val x = t * size.width
+            if (i == 0) path.moveTo(x, mid - v * amp) else path.lineTo(x, mid - v * amp)
+        }
+        strokeAndFill(path, accent, mid, closeFill = false)
+    }
+}
+
+/** The nine drawbars of the registration, pulled out from the top. */
+@Composable
+private fun OrganGraph(color: Float, accent: Color, modifier: Modifier) {
+    val registrations = arrayOf(
+        floatArrayOf(0f, 0f, 8f, 5f, 0f, 0f, 0f, 0f, 0f),
+        floatArrayOf(8f, 8f, 8f, 0f, 0f, 0f, 0f, 0f, 0f),
+        floatArrayOf(8f, 8f, 8f, 8f, 0f, 0f, 0f, 0f, 2f),
+        floatArrayOf(8f, 6f, 8f, 8f, 6f, 5f, 0f, 3f, 6f),
+        floatArrayOf(8f, 8f, 8f, 8f, 8f, 8f, 8f, 8f, 8f),
+    )
+    Canvas(modifier) {
+        graphFrame()
+        val pos = color.coerceIn(0f, 1f) * 4f
+        val i0 = pos.toInt().coerceAtMost(3)
+        val t = pos - i0
+        val gap = 4.dp.toPx()
+        val w = (size.width - gap * 8) / 9f
+        val r = androidx.compose.ui.geometry.CornerRadius(w / 2f)
+        for (k in 0 until 9) {
+            val level = (registrations[i0][k] + (registrations[i0 + 1][k] - registrations[i0][k]) * t) / 8f
+            val x = k * (w + gap)
+            // The slot the bar slides in, then the bar itself.
+            drawRoundRect(PrismColors.Paper, Offset(x, 0f), Size(w, size.height), r, alpha = 0.05f)
+            val h = (size.height - 2f) * level
+            if (h > 0.5f) {
+                // The two sub-octave bars are darker, as on the instrument.
+                val a = if (k < 2) 0.6f else 1f
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(accent.copy(alpha = 0.2f * a), accent.copy(alpha = a)), 0f, h),
+                    Offset(x, 0f), Size(w, h), r,
+                )
+            }
+        }
+    }
+}
+
+/** The bar's partials along a stretched pitch axis: harmonic for marimba, wide for bell. */
+@Composable
+private fun MalletGraph(color: Float, accent: Color, modifier: Modifier) {
+    val ratios = arrayOf(
+        floatArrayOf(1f, 3.99f, 9.33f, 17.2f), floatArrayOf(1f, 4f, 10f, 15.6f), floatArrayOf(1f, 2.756f, 5.404f, 8.933f),
+    )
+    val amps = arrayOf(
+        floatArrayOf(1f, 0.32f, 0.14f, 0.05f), floatArrayOf(1f, 0.26f, 0.1f, 0.04f), floatArrayOf(1f, 0.55f, 0.32f, 0.18f),
+    )
+    val decays = arrayOf(
+        floatArrayOf(1.1f, 0.26f, 0.09f, 0.04f), floatArrayOf(5.5f, 1.8f, 0.55f, 0.2f), floatArrayOf(6f, 3.4f, 1.8f, 1f),
+    )
+    Canvas(modifier) {
+        graphFrame()
+        val pos = color.coerceIn(0f, 1f) * 2f
+        val i0 = pos.toInt().coerceAtMost(1)
+        val t = pos - i0
+        fun lerp(a: FloatArray, b: FloatArray, k: Int) = a[k] + (b[k] - a[k]) * t
+        val stroke = 2.dp.toPx()
+        for (k in 0 until 4) {
+            val ratio = lerp(ratios[i0], ratios[i0 + 1], k)
+            val amp = sqrt(lerp(amps[i0], amps[i0 + 1], k))
+            val ring = (lerp(decays[i0], decays[i0 + 1], k) / 6f).coerceIn(0.05f, 1f)
+            val x = stroke + ln(ratio) / ln(20f) * (size.width - stroke * 2)
+            val top = size.height * (1f - amp * 0.92f)
+            // A halo whose width shows how long the partial rings.
+            drawLine(accent, Offset(x, size.height), Offset(x, top), stroke * (1.5f + 5f * ring), StrokeCap.Round, alpha = 0.16f, blendMode = BlendMode.Plus)
+            drawLine(accent, Offset(x, size.height), Offset(x, top), stroke, StrokeCap.Round)
+            drawCircle(accent, radius = stroke * 1.5f, center = Offset(x, top))
+        }
+    }
+}
+
+/** A voice's harmonics shaped by the three formants of the vowel. */
+@Composable
+private fun ChoirGraph(color: Float, accent: Color, modifier: Modifier) {
+    val formants = arrayOf(
+        floatArrayOf(320f, 800f, 2400f), floatArrayOf(450f, 830f, 2800f), floatArrayOf(730f, 1150f, 2700f),
+        floatArrayOf(530f, 1750f, 2500f), floatArrayOf(300f, 2200f, 3000f),
+    )
+    val gains = arrayOf(
+        floatArrayOf(1f, 0.35f, 0.08f), floatArrayOf(1f, 0.5f, 0.12f), floatArrayOf(1f, 0.62f, 0.22f),
+        floatArrayOf(1f, 0.5f, 0.24f), floatArrayOf(1f, 0.32f, 0.26f),
+    )
+    val widths = floatArrayOf(140f, 170f, 240f)
+    Canvas(modifier) {
+        graphFrame()
+        val pos = color.coerceIn(0f, 1f) * 4f
+        val i0 = pos.toInt().coerceAtMost(3)
+        val t = pos - i0
+        val f = FloatArray(3) { formants[i0][it] + (formants[i0 + 1][it] - formants[i0][it]) * t }
+        val g = FloatArray(3) { gains[i0][it] + (gains[i0 + 1][it] - gains[i0][it]) * t }
+        val lo = 120f
+        val hi = 4200f
+        fun response(hz: Float): Float {
+            var v = 0f
+            for (b in 0 until 3) {
+                val d = (hz - f[b]) / widths[b]
+                v += g[b] / (1f + d * d)
+            }
+            return v.coerceAtMost(1.1f)
+        }
+        fun xOf(hz: Float) = ln(hz / lo) / ln(hi / lo) * size.width
+        // Harmonics of a low voice, as fine lines under the curve.
+        var hz = 165f
+        while (hz < hi) {
+            val x = xOf(hz)
+            val v = response(hz)
+            drawLine(accent, Offset(x, size.height), Offset(x, size.height * (1f - v * 0.85f)), 1.dp.toPx(), alpha = 0.35f)
+            hz += 165f
+        }
+        val path = Path()
+        val n = 120
+        for (i in 0..n) {
+            val x = i.toFloat() / n * size.width
+            val freq = lo * (hi / lo).pow(i.toFloat() / n)
+            val y = size.height * (1f - response(freq) * 0.85f)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        strokeAndFill(path, accent, size.height)
     }
 }

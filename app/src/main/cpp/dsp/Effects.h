@@ -108,6 +108,116 @@ private:
     float dampCoef_ = 0.f;
 };
 
+// Stereo tremolo that doubles as a rotary speaker: the two sides swing in
+// opposite phase in level and, slightly, in delay (Doppler). The rate glides to
+// new settings over about a second, like a rotor spinning up or down.
+class Tremolo {
+public:
+    void prepare(float sampleRate) {
+        fs_ = sampleRate;
+        left_.prepare(static_cast<int>(sampleRate * 0.01f));
+        right_.prepare(static_cast<int>(sampleRate * 0.01f));
+        rateCoef_ = onePoleCoef(0.7f, sampleRate);
+        depthCoef_ = onePoleCoef(0.05f, sampleRate);
+        phase_ = 0.f;
+        depth_ = 0.f;
+    }
+    inline void process(float& l, float& r, float depth, float rate) {
+        depth_ += (depth - depth_) * depthCoef_;
+        rate_ += (rate - rate_) * rateCoef_;
+        left_.push(l);
+        right_.push(r);
+        phase_ += rate_ / fs_;
+        if (phase_ >= 1.f) phase_ -= 1.f;
+        const float s = sinePhase(phase_);
+        // Level: each side dips in turn; make up the average loss.
+        const float swing = depth_ * 0.75f;
+        const float makeup = 1.f / (1.f - swing * 0.5f);
+        const float gl = (1.f - swing * (0.5f + 0.5f * s)) * makeup;
+        const float gr = (1.f - swing * (0.5f - 0.5f * s)) * makeup;
+        // Doppler: up to 0.35 ms either way around a 0.5 ms centre. The signal
+        // always takes the delayed path so changing depth never comb-filters.
+        const float base = 0.0005f * fs_;
+        const float dev = 0.00035f * fs_ * depth_;
+        l = left_.read(base + dev * s) * gl;
+        r = right_.read(base - dev * s) * gr;
+    }
+
+private:
+    DelayLine left_, right_;
+    float fs_ = 48000.f;
+    float phase_ = 0.f;
+    float rate_ = 4.5f;
+    float depth_ = 0.f;
+    float rateCoef_ = 0.f;
+    float depthCoef_ = 0.f;
+};
+
+// Pitch shifter an octave up: two crossfaded taps sweep through a short
+// delay at twice the speed of time. Feeds the reverb for a shimmer tail.
+class OctaveUp {
+public:
+    void prepare(float sampleRate) {
+        window_ = std::max(256.f, 0.042f * sampleRate);
+        line_.prepare(static_cast<int>(window_) + 8);
+        ramp_ = 0.f;
+    }
+    inline float process(float x) {
+        line_.push(x);
+        ramp_ -= 1.f;
+        if (ramp_ < 0.f) ramp_ += window_;
+        float other = ramp_ + window_ * 0.5f;
+        if (other >= window_) other -= window_;
+        const float w1 = 1.f - std::fabs(2.f * ramp_ / window_ - 1.f);
+        const float w2 = 1.f - w1;
+        return line_.read(ramp_ + 2.f) * w1 + line_.read(other + 2.f) * w2;
+    }
+
+private:
+    DelayLine line_;
+    float window_ = 2048.f;
+    float ramp_ = 0.f;
+};
+
+// Tape colour on the master: soft saturation and a falling top end. The
+// wow and flutter are applied as pitch to the voices (see Synth::render), so
+// the dry path stays free of extra latency.
+class Tape {
+public:
+    void prepare(float sampleRate) {
+        fs_ = sampleRate;
+        lpL_ = lpR_ = 0.f;
+        amountSmooth_ = 0.f;
+        smoothCoef_ = onePoleCoef(0.05f, sampleRate);
+    }
+    inline void process(float& l, float& r, float amount) {
+        amountSmooth_ += (amount - amountSmooth_) * smoothCoef_;
+        const float a = amountSmooth_;
+        if (a <= 0.0005f) {
+            lpL_ = l;
+            lpR_ = r;
+            return;
+        }
+        const float drive = 1.f + 2.2f * a;
+        const float norm = 1.f / fastTanh(drive * 0.5f) * 0.5f;
+        const float sl = fastTanh(l * drive) * norm;
+        const float sr = fastTanh(r * drive) * norm;
+        const float fc = 18000.f * std::exp2(-1.8f * a);
+        const float coef = 1.f - std::exp(-kTwoPi * fc / fs_);
+        lpL_ += (sl - lpL_) * coef;
+        lpR_ += (sr - lpR_) * coef;
+        const float wet = std::min(1.f, a * 8.f);
+        l = lerp(l, lpL_, wet);
+        r = lerp(r, lpR_, wet);
+    }
+
+private:
+    float fs_ = 48000.f;
+    float lpL_ = 0.f, lpR_ = 0.f;
+    float amountSmooth_ = 0.f;
+    float smoothCoef_ = 0.f;
+};
+
 // Schroeder all-pass used for input diffusion.
 class AllPass {
 public:
@@ -147,7 +257,11 @@ public:
             diffusers_[i].prepare(static_cast<int>(static_cast<float>(kDiffusers[i]) * scale));
         }
         dampCoef_ = 1.f - std::exp(-kTwoPi * 5200.f / sampleRate);
+        shimmerLpCoef_ = 1.f - std::exp(-kTwoPi * 7000.f / sampleRate);
+        shimmerHpCoef_ = 1.f - std::exp(-kTwoPi * 300.f / sampleRate);
+        shifter_.prepare(sampleRate);
         lfoPhase_ = 0.f;
+        lastOut_ = shimmerLp_ = shimmerHp_ = 0.f;
         setSize(0.7f);
     }
 
@@ -160,8 +274,16 @@ public:
         }
     }
 
-    inline void process(float inL, float inR, float& outL, float& outR) {
+    // `shimmer` (0..1) feeds the tail back in an octave higher, so held notes
+    // bloom upwards into a choir of harmonics.
+    inline void process(float inL, float inR, float& outL, float& outR, float shimmer = 0.f) {
         float x = (inL + inR) * 0.35f;
+        if (shimmer > 0.0005f) {
+            const float up = shifter_.process(lastOut_);
+            shimmerLp_ += (up - shimmerLp_) * shimmerLpCoef_;
+            shimmerHp_ += (shimmerLp_ - shimmerHp_) * shimmerHpCoef_;
+            x += fastTanh((shimmerLp_ - shimmerHp_) * shimmer * 0.62f);
+        }
         for (auto& d : diffusers_) x = d.process(x, 0.62f);
 
         lfoPhase_ += 0.31f / fs_;
@@ -187,6 +309,7 @@ public:
         }
         outL = (y[0] + y[2] + y[4] + y[6]) * 0.5f;
         outR = (y[1] + y[3] + y[5] + y[7]) * 0.5f;
+        lastOut_ = (outL + outR) * 0.5f;
     }
 
 private:
@@ -199,6 +322,10 @@ private:
     float fs_ = 48000.f;
     float size_ = -1.f;
     float lfoPhase_ = 0.f;
+    OctaveUp shifter_;
+    float lastOut_ = 0.f;
+    float shimmerLp_ = 0.f, shimmerHp_ = 0.f;
+    float shimmerLpCoef_ = 0.f, shimmerHpCoef_ = 0.f;
 };
 
 // Peak limiter with fast attack / slow release followed by a soft clip.

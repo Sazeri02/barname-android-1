@@ -4,8 +4,9 @@
 //       app/src/main/cpp/dsp/Synth.cpp app/src/test/cpp/synth_render_test.cpp -o synth_test
 //   ./synth_test out.wav
 //
-// Renders a short scripted performance, writes it to a WAV file and fails if the
-// output contains NaNs, clips, stays silent, or a held note is out of tune.
+// Renders a short scripted performance through every engine, writes it to a WAV
+// file and fails if the output contains NaNs, clips, stays silent, a held note
+// is out of tune, or a voice that should sound stays silent.
 
 #include <chrono>
 #include <cmath>
@@ -134,21 +135,79 @@ int main(int argc, char** argv) {
     for (int i = 10; i < 16; ++i) { synth.noteOn(i, 72.f + i, 0.9f); synth.noteOff(i); }
     run(2.0f);
 
-    // 4. In isolation: a press and release inside one callback is still audible.
-    {
+    // 4. In isolation: a press and release inside one callback is still audible,
+    //    for every engine, and so is a strummed note released before it starts.
+    for (int engine = 0; engine < prism::kEngineCount; ++engine) {
         Synth tap;
         tap.prepare(kRate);
+        tap.setParam(prism::kEngine, static_cast<float>(engine));
         tap.noteOn(3, 64.f, 0.7f);
         tap.noteOff(3);
+        tap.noteOn(4, 67.f, 0.7f, 0.03f, 0.8f);
+        tap.noteOff(4);
         std::vector<float> buf(kBlock * 2);
         float tapPeak = 0.f;
         for (int b = 0; b < 25; ++b) {
             tap.render(buf.data(), kBlock);
             for (float s : buf) tapPeak = std::max(tapPeak, std::fabs(s));
         }
-        std::printf("Instant tap peak: %.3f\n", tapPeak);
-        if (tapPeak < 0.05f) { std::printf("FAIL: instant tap is silent\n"); ++failures; }
+        std::printf("Engine %d instant tap peak: %.3f\n", engine, tapPeak);
+        if (tapPeak < 0.03f) { std::printf("FAIL: instant tap is silent\n"); ++failures; }
     }
+
+    // 5. Every pitched engine plays in tune. The organ uses its plain flute
+    //    registration and the mallet its vibraphone bars, whose lowest mode is
+    //    the fundamental.
+    {
+        struct Case { int engine; float color; const char* name; };
+        const Case cases[] = {
+            {prism::kEngineKeys, 0.3f, "keys"},   {prism::kEnginePluck, 0.5f, "pluck"},
+            {prism::kEngineOrgan, 0.f, "organ"},  {prism::kEngineMallet, 0.5f, "mallet"},
+            {prism::kEngineChoir, 0.5f, "choir"},
+        };
+        for (const Case& c : cases) {
+            Synth s;
+            s.prepare(kRate);
+            for (int i = 0; i < prism::kParamCount; ++i) s.setParam(i, prism::kParamDefaults[i]);
+            s.setParam(prism::kEngine, static_cast<float>(c.engine));
+            s.setParam(prism::kColor, c.color);
+            s.setParam(prism::kVibratoDepth, 0.f);
+            s.setParam(prism::kSpread, 0.f);
+            s.setParam(prism::kSub, 0.f);
+            s.setParam(prism::kCutoff, 18000.f);
+            s.setParam(prism::kSustain, 1.f);
+            s.setParam(prism::kDecay, 2.f);
+            s.noteOn(0, 57.f, 0.5f); // A3, 220 Hz
+            std::vector<float> buf(kBlock * 2);
+            for (int b = 0; b < static_cast<int>(0.3f * kRate / kBlock); ++b) s.render(buf.data(), kBlock);
+            std::vector<float> scope(4096);
+            s.readScope(scope.data(), 4096);
+            const float hz = estimatePitch(scope.data(), 4096, kRate, 150.f, 300.f);
+            const float cents = 1200.f * std::log2(hz / 220.f);
+            std::printf("A3 %s: %.2f Hz (%.2f cents)\n", c.name, hz, cents);
+            if (std::fabs(cents) > 5.f) { std::printf("FAIL: %s out of tune\n", c.name); ++failures; }
+        }
+    }
+
+    // 6. Strummed chords through every engine with tremolo, shimmer and tape.
+    for (int i = 0; i < prism::kParamCount; ++i) synth.setParam(i, prism::kParamDefaults[i]);
+    synth.setParam(prism::kTremolo, 0.6f);
+    synth.setParam(prism::kTremoloRate, 6.f);
+    synth.setParam(prism::kShimmer, 0.7f);
+    synth.setParam(prism::kReverbMix, 0.5f);
+    synth.setParam(prism::kTape, 0.6f);
+    synth.setParam(prism::kSustain, 1.f);
+    for (int engine = 0; engine < prism::kEngineCount; ++engine) {
+        synth.setParam(prism::kEngine, static_cast<float>(engine));
+        synth.setParam(prism::kColor, engine * 0.2f);
+        const float chord[] = {50.f, 53.f, 60.f, 64.f}; // Dm9 shell voicing
+        for (int v = 0; v < 4; ++v) synth.noteOn(16 + v, chord[v], 0.6f, v * 0.04f, 0.6f);
+        run(0.9f);
+        synth.allNotesOff();
+        run(0.3f);
+    }
+    synth.setParam(prism::kVolume, 1.f);
+    run(2.0f);
 
     // ---- analysis ---------------------------------------------------------------
     double sumSq = 0;

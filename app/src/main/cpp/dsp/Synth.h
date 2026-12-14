@@ -17,7 +17,7 @@ namespace prism {
 // press even when the finger was lifted again within the same callback.
 class Synth {
 public:
-    static constexpr int kSlots = 16;
+    static constexpr int kSlots = 24;
     static constexpr int kScopeSize = 4096;
 
     Synth();
@@ -32,7 +32,9 @@ public:
     void setParam(int id, float value);
     float param(int id) const;
 
-    void noteOn(int slot, float note, float timbre);
+    // `delaySeconds` postpones the start (a strummed chord); `gain` scales the
+    // note so a chord of several voices sits at the level of a single one.
+    void noteOn(int slot, float note, float timbre, float delaySeconds = 0.f, float gain = 1.f);
     void noteMove(int slot, float note, float timbre);
     void noteOff(int slot);
     void allNotesOff();
@@ -47,6 +49,8 @@ private:
     struct Slot {
         std::atomic<float> note{60.f};
         std::atomic<float> timbre{0.5f};
+        std::atomic<float> delay{0.f};
+        std::atomic<float> gain{1.f};
         std::atomic<bool> gate{false};
         std::atomic<uint32_t> sequence{0};
     };
@@ -61,11 +65,20 @@ private:
 
     Voice voices_[kSlots];
     VoiceContext ctx_;
+    Tremolo tremolo_;
     Chorus chorus_;
     PingPongDelay delay_;
     Reverb reverb_;
+    Tape tape_;
     Limiter limiter_;
     float volumeSmooth_ = 0.8f;
+
+    // Tape wow and flutter, applied to every voice as pitch.
+    float wowPhase_ = 0.f;
+    float flutterPhase_ = 0.f;
+    float drift_ = 0.f;
+    float driftTarget_ = 0.f;
+    Random tapeRng_{0xC0FFEEu};
 
     std::atomic<float> scope_[kScopeSize];
     std::atomic<int> scopeWrite_{0};

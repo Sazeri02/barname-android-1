@@ -29,7 +29,23 @@ enum Param : int {
     kVolume = 21,        // 0..1
     kDrive = 22,         // 0..1
     kFilterDecay = 23,   // s
-    kParamCount = 24
+    kEngine = 24,        // 0..5   analog, keys, pluck, organ, mallet, choir
+    kColor = 25,         // 0..1   the engine's own timbre control
+    kTremolo = 26,       // 0..1   stereo tremolo / rotary depth
+    kTremoloRate = 27,   // Hz
+    kShimmer = 28,       // 0..1   octave-up feedback into the reverb
+    kTape = 29,          // 0..1   wow, flutter, saturation and roll-off
+    kParamCount = 30
+};
+
+enum Engine : int {
+    kEngineAnalog = 0,
+    kEngineKeys = 1,
+    kEnginePluck = 2,
+    kEngineOrgan = 3,
+    kEngineMallet = 4,
+    kEngineChoir = 5,
+    kEngineCount = 6
 };
 
 inline constexpr float kParamDefaults[kParamCount] = {
@@ -57,6 +73,12 @@ inline constexpr float kParamDefaults[kParamCount] = {
     0.8f,   // volume
     0.15f,  // drive
     0.5f,   // filter decay
+    0.0f,   // engine
+    0.5f,   // color
+    0.0f,   // tremolo
+    4.5f,   // tremolo rate
+    0.0f,   // shimmer
+    0.0f,   // tape
 };
 
 } // namespace prism

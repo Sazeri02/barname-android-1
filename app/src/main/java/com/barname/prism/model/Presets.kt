@@ -1,6 +1,23 @@
 package com.barname.prism.model
 
-class Preset(val name: String, private val overrides: Map<Param, Float>) {
+enum class Category(val label: String) {
+    Cinematic("Cinematic"),
+    Jazz("Jazz"),
+    Synth("Synth"),
+}
+
+/**
+ * A starting point for the sound. [hue] is a pitch class (0 = C, red) whose
+ * colour tints the preset's card, so similar sounds share a colour family.
+ */
+class Preset(
+    val name: String,
+    val category: Category,
+    val hue: Float,
+    private val overrides: Map<Param, Float>,
+) {
+    val engine: Engine get() = Engine.of(overrides[Param.Engine] ?: Param.Engine.default)
+
     fun values(): FloatArray {
         val v = Param.defaults()
         overrides.forEach { (param, value) -> v[param.ordinal] = value }
@@ -9,9 +26,211 @@ class Preset(val name: String, private val overrides: Map<Param, Float>) {
 }
 
 object Presets {
+    private val E = Engine.entries.associateWith { it.ordinal.toFloat() }
+
     val all = listOf(
+        // ---- Cinematic --------------------------------------------------------------
         Preset(
-            "Glass choir",
+            "Horizon", Category.Cinematic, hue = 8.6f,
+            mapOf(
+                Param.Shape to 2f, Param.Spread to 0.78f, Param.Sub to 0.22f, Param.Noise to 0.02f,
+                Param.Cutoff to 1_700f, Param.Resonance to 0.15f, Param.FilterEnv to 0.22f,
+                Param.FilterDecay to 2f, Param.TouchDepth to 0.7f, Param.Drive to 0.1f,
+                Param.Attack to 0.35f, Param.Decay to 2.5f, Param.Sustain to 0.9f, Param.Release to 4f,
+                Param.Glide to 0.18f, Param.VibratoRate to 4f, Param.VibratoDepth to 0.08f,
+                Param.Chorus to 0.5f, Param.DelayTime to 0.6f, Param.DelayFeedback to 0.45f,
+                Param.DelayMix to 0.2f, Param.ReverbSize to 0.95f, Param.ReverbMix to 0.58f,
+                Param.Shimmer to 0.55f,
+            ),
+        ),
+        Preset(
+            "Starlight bells", Category.Cinematic, hue = 6.4f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Mallet), Param.Color to 1f, Param.Spread to 0.6f,
+                Param.Sub to 0f, Param.Cutoff to 12_000f, Param.Resonance to 0f, Param.FilterEnv to 0f,
+                Param.TouchDepth to 0.4f, Param.Drive to 0f,
+                Param.Attack to 0.001f, Param.Decay to 3f, Param.Sustain to 1f, Param.Release to 3.5f,
+                Param.Glide to 0.02f, Param.VibratoDepth to 0f,
+                Param.Chorus to 0.2f, Param.DelayTime to 0.48f, Param.DelayFeedback to 0.5f,
+                Param.DelayMix to 0.3f, Param.ReverbSize to 0.94f, Param.ReverbMix to 0.55f,
+                Param.Shimmer to 0.4f,
+            ),
+        ),
+        Preset(
+            "Titan brass", Category.Cinematic, hue = 0.8f,
+            mapOf(
+                Param.Shape to 2.2f, Param.Spread to 0.3f, Param.Sub to 0.6f, Param.Noise to 0.03f,
+                Param.Cutoff to 380f, Param.Resonance to 0.25f, Param.FilterEnv to 0.6f,
+                Param.FilterDecay to 1.6f, Param.TouchDepth to 0.8f, Param.Drive to 0.6f,
+                Param.Attack to 0.18f, Param.Decay to 2f, Param.Sustain to 0.75f, Param.Release to 2.2f,
+                Param.Glide to 0.1f, Param.VibratoRate to 4.6f, Param.VibratoDepth to 0.04f,
+                Param.Chorus to 0.3f, Param.DelayTime to 0.5f, Param.DelayFeedback to 0.3f,
+                Param.DelayMix to 0.12f, Param.ReverbSize to 0.9f, Param.ReverbMix to 0.45f,
+                Param.Tape to 0.1f,
+            ),
+        ),
+        Preset(
+            "Ether choir", Category.Cinematic, hue = 9.8f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Choir), Param.Color to 0.42f, Param.Spread to 0.55f,
+                Param.Sub to 0.1f, Param.Noise to 0.08f, Param.Cutoff to 6_000f, Param.Resonance to 0.05f,
+                Param.FilterEnv to 0f, Param.TouchDepth to 0.3f, Param.Drive to 0.05f,
+                Param.Attack to 0.7f, Param.Decay to 2f, Param.Sustain to 0.95f, Param.Release to 3f,
+                Param.Glide to 0.15f, Param.VibratoRate to 4.8f, Param.VibratoDepth to 0.2f,
+                Param.Chorus to 0.45f, Param.DelayTime to 0.45f, Param.DelayFeedback to 0.35f,
+                Param.DelayMix to 0.12f, Param.ReverbSize to 0.92f, Param.ReverbMix to 0.55f,
+                Param.Shimmer to 0.35f,
+            ),
+        ),
+        Preset(
+            "Glass harp", Category.Cinematic, hue = 5.6f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Pluck), Param.Color to 0.8f, Param.Spread to 0.25f,
+                Param.Sub to 0f, Param.Cutoff to 9_000f, Param.Resonance to 0.1f, Param.FilterEnv to 0.1f,
+                Param.TouchDepth to 0.4f, Param.Drive to 0f,
+                Param.Attack to 0.002f, Param.Decay to 1.8f, Param.Sustain to 1f, Param.Release to 1.5f,
+                Param.Glide to 0.03f, Param.VibratoDepth to 0.05f,
+                Param.Chorus to 0.3f, Param.DelayTime to 0.38f, Param.DelayFeedback to 0.45f,
+                Param.DelayMix to 0.28f, Param.ReverbSize to 0.9f, Param.ReverbMix to 0.5f,
+                Param.Shimmer to 0.45f,
+            ),
+        ),
+        Preset(
+            "Cathedral", Category.Cinematic, hue = 10.6f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Organ), Param.Color to 0.1f, Param.Spread to 0.4f,
+                Param.Cutoff to 3_000f, Param.Resonance to 0f, Param.FilterEnv to 0f, Param.TouchDepth to 0.5f,
+                Param.Drive to 0f, Param.Attack to 1.2f, Param.Decay to 2f, Param.Sustain to 1f,
+                Param.Release to 4f, Param.Glide to 0.08f, Param.VibratoDepth to 0f,
+                Param.Tremolo to 0.3f, Param.TremoloRate to 0.8f,
+                Param.Chorus to 0.5f, Param.DelayMix to 0.1f, Param.DelayTime to 0.55f,
+                Param.ReverbSize to 0.96f, Param.ReverbMix to 0.65f, Param.Shimmer to 0.6f, Param.Tape to 0.2f,
+            ),
+        ),
+        Preset(
+            "Deep pulse", Category.Cinematic, hue = 7.4f,
+            mapOf(
+                Param.Shape to 2.6f, Param.Spread to 0.15f, Param.Sub to 0.8f,
+                Param.Cutoff to 300f, Param.Resonance to 0.45f, Param.FilterEnv to 0.55f,
+                Param.FilterDecay to 0.3f, Param.TouchDepth to 0.7f, Param.Drive to 0.45f,
+                Param.Attack to 0.003f, Param.Decay to 0.6f, Param.Sustain to 0.5f, Param.Release to 0.6f,
+                Param.Glide to 0.05f, Param.VibratoDepth to 0f, Param.Chorus to 0f,
+                Param.DelayTime to 0.3f, Param.DelayFeedback to 0.45f, Param.DelayMix to 0.25f,
+                Param.ReverbSize to 0.8f, Param.ReverbMix to 0.25f, Param.Tape to 0.15f,
+            ),
+        ),
+
+        // ---- Jazz -------------------------------------------------------------------
+        Preset(
+            "Suitcase keys", Category.Jazz, hue = 2.2f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Keys), Param.Color to 0.45f, Param.Spread to 0.15f,
+                Param.Sub to 0f, Param.Cutoff to 9_000f, Param.Resonance to 0.05f, Param.FilterEnv to 0f,
+                Param.TouchDepth to 0.35f, Param.Drive to 0.12f,
+                Param.Attack to 0.002f, Param.Decay to 3f, Param.Sustain to 1f, Param.Release to 0.45f,
+                Param.Glide to 0f, Param.VibratoDepth to 0f, Param.Tremolo to 0.45f, Param.TremoloRate to 4.2f,
+                Param.Chorus to 0.15f, Param.DelayMix to 0.05f, Param.ReverbSize to 0.55f,
+                Param.ReverbMix to 0.2f, Param.Tape to 0.12f,
+            ),
+        ),
+        Preset(
+            "Smoky vibes", Category.Jazz, hue = 7.8f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Mallet), Param.Color to 0.5f, Param.Spread to 0.3f,
+                Param.Sub to 0f, Param.Cutoff to 10_000f, Param.Resonance to 0f, Param.FilterEnv to 0f,
+                Param.TouchDepth to 0.3f, Param.Drive to 0f,
+                Param.Attack to 0.001f, Param.Decay to 3f, Param.Sustain to 1f, Param.Release to 1.6f,
+                Param.Glide to 0f, Param.VibratoDepth to 0f, Param.Tremolo to 0.55f, Param.TremoloRate to 5.5f,
+                Param.Chorus to 0.1f, Param.DelayMix to 0.08f, Param.ReverbSize to 0.65f,
+                Param.ReverbMix to 0.3f, Param.Tape to 0.08f,
+            ),
+        ),
+        Preset(
+            "Club organ", Category.Jazz, hue = 1.2f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Organ), Param.Color to 0.25f, Param.Spread to 0f,
+                Param.Sub to 0f, Param.Cutoff to 12_000f, Param.Resonance to 0f, Param.FilterEnv to 0f,
+                Param.TouchDepth to 0.3f, Param.Drive to 0.25f,
+                Param.Attack to 0.004f, Param.Decay to 1f, Param.Sustain to 1f, Param.Release to 0.08f,
+                Param.Glide to 0f, Param.VibratoDepth to 0f, Param.Tremolo to 0.65f, Param.TremoloRate to 6.4f,
+                Param.Chorus to 0.35f, Param.DelayMix to 0f, Param.ReverbSize to 0.45f,
+                Param.ReverbMix to 0.18f, Param.Tape to 0.1f,
+            ),
+        ),
+        Preset(
+            "Hollow-body", Category.Jazz, hue = 3f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Pluck), Param.Color to 0.3f, Param.Spread to 0.08f,
+                Param.Sub to 0f, Param.Cutoff to 3_200f, Param.Resonance to 0.1f, Param.FilterEnv to 0.2f,
+                Param.FilterDecay to 0.4f, Param.TouchDepth to 0.5f, Param.Drive to 0.15f,
+                Param.Attack to 0.002f, Param.Decay to 1.2f, Param.Sustain to 1f, Param.Release to 0.4f,
+                Param.Glide to 0.02f, Param.VibratoRate to 5f, Param.VibratoDepth to 0.05f,
+                Param.Chorus to 0.15f, Param.DelayMix to 0.06f, Param.ReverbSize to 0.55f,
+                Param.ReverbMix to 0.2f, Param.Tape to 0.1f,
+            ),
+        ),
+        Preset(
+            "Muted horn", Category.Jazz, hue = 4f,
+            mapOf(
+                Param.Shape to 2.4f, Param.Spread to 0.08f, Param.Sub to 0.05f, Param.Noise to 0.04f,
+                Param.Cutoff to 700f, Param.Resonance to 0.35f, Param.FilterEnv to 0.55f,
+                Param.FilterDecay to 0.35f, Param.TouchDepth to 0.9f, Param.Drive to 0.3f,
+                Param.Attack to 0.035f, Param.Decay to 0.6f, Param.Sustain to 0.7f, Param.Release to 0.25f,
+                Param.Glide to 0.09f, Param.VibratoRate to 5.4f, Param.VibratoDepth to 0.28f,
+                Param.Chorus to 0.1f, Param.DelayTime to 0.3f, Param.DelayFeedback to 0.3f,
+                Param.DelayMix to 0.1f, Param.ReverbSize to 0.6f, Param.ReverbMix to 0.25f, Param.Tape to 0.1f,
+            ),
+        ),
+        Preset(
+            "Lo-fi keys", Category.Jazz, hue = 9f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Keys), Param.Color to 0.25f, Param.Spread to 0.2f,
+                Param.Cutoff to 2_600f, Param.Resonance to 0.1f, Param.FilterEnv to 0f,
+                Param.TouchDepth to 0.5f, Param.Drive to 0.2f,
+                Param.Attack to 0.003f, Param.Decay to 2.5f, Param.Sustain to 1f, Param.Release to 0.6f,
+                Param.Glide to 0f, Param.VibratoDepth to 0f, Param.Tremolo to 0.2f, Param.TremoloRate to 3f,
+                Param.Chorus to 0.35f, Param.DelayTime to 0.42f, Param.DelayFeedback to 0.35f,
+                Param.DelayMix to 0.15f, Param.ReverbSize to 0.6f, Param.ReverbMix to 0.28f, Param.Tape to 0.7f,
+            ),
+        ),
+        Preset(
+            "Velvet voices", Category.Jazz, hue = 11f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Choir), Param.Color to 0.1f, Param.Spread to 0.35f,
+                Param.Noise to 0.05f, Param.Cutoff to 3_500f, Param.Resonance to 0f, Param.FilterEnv to 0f,
+                Param.TouchDepth to 0.4f, Param.Drive to 0f,
+                Param.Attack to 0.35f, Param.Decay to 1.5f, Param.Sustain to 0.9f, Param.Release to 1.4f,
+                Param.Glide to 0.1f, Param.VibratoRate to 5f, Param.VibratoDepth to 0.18f,
+                Param.Chorus to 0.35f, Param.DelayMix to 0.08f, Param.ReverbSize to 0.72f,
+                Param.ReverbMix to 0.38f, Param.Tape to 0.25f,
+            ),
+        ),
+        Preset(
+            "Upright bass", Category.Jazz, hue = 0f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Pluck), Param.Color to 0.08f, Param.Spread to 0f,
+                Param.Sub to 0.35f, Param.Cutoff to 1_200f, Param.Resonance to 0.05f, Param.FilterEnv to 0.25f,
+                Param.FilterDecay to 0.25f, Param.TouchDepth to 0.5f, Param.Drive to 0.2f,
+                Param.Attack to 0.004f, Param.Decay to 0.9f, Param.Sustain to 1f, Param.Release to 0.25f,
+                Param.Glide to 0.04f, Param.VibratoDepth to 0f, Param.Chorus to 0f, Param.DelayMix to 0f,
+                Param.ReverbSize to 0.4f, Param.ReverbMix to 0.1f,
+            ),
+        ),
+        Preset(
+            "Rosewood marimba", Category.Jazz, hue = 1.8f,
+            mapOf(
+                Param.Engine to E.getValue(Engine.Mallet), Param.Color to 0f, Param.Spread to 0.2f,
+                Param.Sub to 0f, Param.Cutoff to 8_000f, Param.Resonance to 0f, Param.FilterEnv to 0f,
+                Param.TouchDepth to 0.3f, Param.Drive to 0f,
+                Param.Attack to 0.001f, Param.Decay to 2f, Param.Sustain to 1f, Param.Release to 0.6f,
+                Param.Glide to 0f, Param.VibratoDepth to 0f, Param.Chorus to 0.1f, Param.DelayMix to 0.06f,
+                Param.ReverbSize to 0.5f, Param.ReverbMix to 0.2f,
+            ),
+        ),
+
+        // ---- Synth ------------------------------------------------------------------
+        Preset(
+            "Glass choir", Category.Synth, hue = 6f,
             mapOf(
                 Param.Shape to 0.45f, Param.Spread to 0.35f, Param.Sub to 0.15f, Param.Noise to 0.04f,
                 Param.Cutoff to 3_600f, Param.Resonance to 0.22f, Param.FilterEnv to 0.2f,
@@ -23,7 +242,7 @@ object Presets {
             ),
         ),
         Preset(
-            "Neon lead",
+            "Neon lead", Category.Synth, hue = 10.2f,
             mapOf(
                 Param.Shape to 2f, Param.Spread to 0.22f, Param.Sub to 0.3f,
                 Param.Cutoff to 1_900f, Param.Resonance to 0.45f, Param.FilterEnv to 0.45f,
@@ -35,7 +254,7 @@ object Presets {
             ),
         ),
         Preset(
-            "Velvet pad",
+            "Velvet pad", Category.Synth, hue = 8f,
             mapOf(
                 Param.Shape to 1.7f, Param.Spread to 0.7f, Param.Sub to 0.25f, Param.Noise to 0.03f,
                 Param.Cutoff to 1_300f, Param.Resonance to 0.15f, Param.FilterEnv to 0.25f,
@@ -47,7 +266,7 @@ object Presets {
             ),
         ),
         Preset(
-            "Night bass",
+            "Night bass", Category.Synth, hue = 0.4f,
             mapOf(
                 Param.Shape to 2.6f, Param.Spread to 0.08f, Param.Sub to 0.7f,
                 Param.Cutoff to 480f, Param.Resonance to 0.5f, Param.FilterEnv to 0.55f,
@@ -58,7 +277,7 @@ object Presets {
             ),
         ),
         Preset(
-            "Rain pluck",
+            "Rain pluck", Category.Synth, hue = 5f,
             mapOf(
                 Param.Shape to 2.3f, Param.Spread to 0.12f, Param.Sub to 0.1f,
                 Param.Cutoff to 900f, Param.Resonance to 0.35f, Param.FilterEnv to 0.7f,
@@ -70,7 +289,7 @@ object Presets {
             ),
         ),
         Preset(
-            "Aurora",
+            "Aurora", Category.Synth, hue = 4.6f,
             mapOf(
                 Param.Shape to 2f, Param.Spread to 0.9f, Param.Sub to 0.2f,
                 Param.Cutoff to 5_200f, Param.Resonance to 0.1f, Param.FilterEnv to 0.15f,
@@ -82,7 +301,7 @@ object Presets {
             ),
         ),
         Preset(
-            "Hollow square",
+            "Hollow square", Category.Synth, hue = 2.8f,
             mapOf(
                 Param.Shape to 3f, Param.Spread to 0.15f, Param.Sub to 0.2f,
                 Param.Cutoff to 2_600f, Param.Resonance to 0.2f, Param.FilterEnv to 0.3f,
@@ -94,7 +313,7 @@ object Presets {
             ),
         ),
         Preset(
-            "Moon sine",
+            "Moon sine", Category.Synth, hue = 7f,
             mapOf(
                 Param.Shape to 0f, Param.Spread to 0f, Param.Sub to 0f,
                 Param.Cutoff to 12_000f, Param.Resonance to 0f, Param.FilterEnv to 0f,
@@ -106,4 +325,6 @@ object Presets {
             ),
         ),
     )
+
+    fun indexOf(name: String?): Int = all.indexOfFirst { it.name == name }
 }

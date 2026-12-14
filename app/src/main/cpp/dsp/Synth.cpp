@@ -23,6 +23,8 @@ void Synth::prepare(float sampleRate) {
     sampleRate_ = sampleRate;
     ctx_.sampleRate = sampleRate;
     ctx_.invSampleRate = 1.f / sampleRate;
+    tremolo_.prepare(sampleRate);
+    tape_.prepare(sampleRate);
     chorus_.prepare(sampleRate);
     delay_.prepare(sampleRate);
     reverb_.prepare(sampleRate);
@@ -41,11 +43,13 @@ float Synth::param(int id) const {
     return params_[id].load(std::memory_order_relaxed);
 }
 
-void Synth::noteOn(int slot, float note, float timbre) {
+void Synth::noteOn(int slot, float note, float timbre, float delaySeconds, float gain) {
     if (slot < 0 || slot >= kSlots) return;
     Slot& s = slots_[slot];
     s.note.store(note, std::memory_order_relaxed);
     s.timbre.store(timbre, std::memory_order_relaxed);
+    s.delay.store(clampf(delaySeconds, 0.f, 1.f), std::memory_order_relaxed);
+    s.gain.store(clampf(gain, 0.f, 1.f), std::memory_order_relaxed);
     s.gate.store(true, std::memory_order_release);
     s.sequence.fetch_add(1, std::memory_order_release);
 }
@@ -71,6 +75,8 @@ void Synth::updateContext() {
     const float fs = sampleRate_;
     VoiceContext& c = ctx_;
 
+    c.engine = static_cast<int>(std::lrint(clampf(p[kEngine], 0.f, static_cast<float>(kEngineCount - 1))));
+    c.color = clampf(p[kColor], 0.f, 1.f);
     c.shape = clampf(p[kShape], 0.f, 3.f);
 
     const float spread = clampf(p[kSpread], 0.f, 1.f);
@@ -101,6 +107,47 @@ void Synth::updateContext() {
     c.glideCoef = 1.f - std::exp(-static_cast<float>(Voice::kControlBlock) / (glideTau * fs));
     c.vibratoInc = p[kVibratoRate] * static_cast<float>(Voice::kControlBlock) / fs;
     c.vibratoSemis = clampf(p[kVibratoDepth], 0.f, 1.f) * 0.5f;
+    c.pluckRing = std::max(0.08f, p[kDecay] * 2.5f);
+
+    // Organ registrations, morphed by Color: soft flute, jazz, gospel, bright, full.
+    static constexpr float kRegistrations[5][9] = {
+        {0, 0, 8, 5, 0, 0, 0, 0, 0},
+        {8, 8, 8, 0, 0, 0, 0, 0, 0},
+        {8, 8, 8, 8, 0, 0, 0, 0, 2},
+        {8, 6, 8, 8, 6, 5, 0, 3, 6},
+        {8, 8, 8, 8, 8, 8, 8, 8, 8},
+    };
+    {
+        const float pos = c.color * 4.f;
+        const int i = std::min(3, static_cast<int>(pos));
+        const float t = pos - static_cast<float>(i);
+        float energy = 0.f;
+        for (int k = 0; k < 9; ++k) {
+            const float level = lerp(kRegistrations[i][k], kRegistrations[i + 1][k], t) / 8.f;
+            c.organLevels[k] = level;
+            energy += level * level;
+        }
+        const float norm = 0.9f / std::sqrt(std::max(0.25f, energy));
+        for (float& level : c.organLevels) level *= norm;
+    }
+
+    // Mallet materials, morphed by Color: marimba, vibraphone, bell.
+    static constexpr float kRatio[3][4] = {
+        {1.f, 3.99f, 9.33f, 17.2f}, {1.f, 4.f, 10.f, 15.6f}, {1.f, 2.756f, 5.404f, 8.933f}};
+    static constexpr float kDecay[3][4] = {
+        {1.1f, 0.26f, 0.09f, 0.04f}, {5.5f, 1.8f, 0.55f, 0.2f}, {6.f, 3.4f, 1.8f, 1.f}};
+    static constexpr float kAmp[3][4] = {
+        {1.f, 0.32f, 0.14f, 0.05f}, {1.f, 0.26f, 0.1f, 0.04f}, {1.f, 0.55f, 0.32f, 0.18f}};
+    {
+        const float pos = c.color * 2.f;
+        const int i = std::min(1, static_cast<int>(pos));
+        const float t = pos - static_cast<float>(i);
+        for (int k = 0; k < 4; ++k) {
+            c.malletRatio[k] = lerp(kRatio[i][k], kRatio[i + 1][k], t);
+            c.malletDecay[k] = lerp(kDecay[i][k], kDecay[i + 1][k], t);
+            c.malletAmp[k] = lerp(kAmp[i][k], kAmp[i + 1][k], t);
+        }
+    }
 }
 
 void Synth::pollSlots() {
@@ -113,12 +160,14 @@ void Synth::pollSlots() {
         const float timbre = slot.timbre.load(std::memory_order_relaxed);
         if (sequence != voice.seenSequence) {
             voice.seenSequence = sequence;
-            voice.noteOn(note, timbre, ctx_);
+            const float delay = slot.delay.load(std::memory_order_relaxed);
+            const float gain = slot.gain.load(std::memory_order_relaxed);
+            voice.trigger(note, timbre, gain, static_cast<int>(delay * sampleRate_), ctx_);
         }
         if (gate) {
             voice.setTarget(note, timbre);
         } else if (voice.gate()) {
-            voice.noteOff();
+            voice.release();
         }
     }
 }
@@ -138,6 +187,10 @@ void Synth::render(float* out, int frames) {
     const float delayFeedback = clampf(snapshot_[kDelayFeedback], 0.f, 0.92f);
     const float delayMix = clampf(snapshot_[kDelayMix], 0.f, 1.f);
     const float reverbMix = clampf(snapshot_[kReverbMix], 0.f, 1.f);
+    const float tremolo = clampf(snapshot_[kTremolo], 0.f, 1.f);
+    const float tremoloRate = clampf(snapshot_[kTremoloRate], 0.1f, 12.f);
+    const float shimmer = clampf(snapshot_[kShimmer], 0.f, 1.f);
+    const float tape = clampf(snapshot_[kTape], 0.f, 1.f);
     const float volume = clampf(snapshot_[kVolume], 0.f, 1.f);
     const float volumeTarget = volume * volume * 1.5f;
     const float volumeCoef = onePoleCoef(0.02f, sampleRate_);
@@ -147,6 +200,20 @@ void Synth::render(float* out, int frames) {
     int done = 0;
     while (done < frames) {
         const int n = std::min(Voice::kControlBlock, frames - done);
+
+        // Tape: slow wow, quick flutter and a wandering drift, shared by every voice.
+        if (tape > 0.0005f) {
+            const float dt = static_cast<float>(n) / sampleRate_;
+            wowPhase_ = wrap01(wowPhase_ + 0.52f * dt);
+            flutterPhase_ = wrap01(flutterPhase_ + 6.1f * dt);
+            if (tapeRng_.uniform() < dt * 1.5f) driftTarget_ = tapeRng_.bipolar();
+            drift_ += (driftTarget_ - drift_) * std::min(1.f, dt * 0.8f);
+            ctx_.pitchOffset = tape * (0.17f * sinePhase(wowPhase_) + 0.035f * sinePhase(flutterPhase_) +
+                                       0.06f * drift_);
+        } else {
+            ctx_.pitchOffset = 0.f;
+        }
+
         float l[Voice::kControlBlock] = {};
         float r[Voice::kControlBlock] = {};
         float dry[Voice::kControlBlock] = {};
@@ -159,14 +226,16 @@ void Synth::render(float* out, int frames) {
 
             float left = l[i];
             float right = r[i];
+            tremolo_.process(left, right, tremolo, tremoloRate);
             chorus_.process(left, right, chorusMix);
             delay_.process(left, right, delayTime, delayFeedback, delayMix);
             if (reverbMix > 0.0005f) {
                 float wl, wr;
-                reverb_.process(left, right, wl, wr);
+                reverb_.process(left, right, wl, wr, shimmer);
                 left += wl * reverbMix;
                 right += wr * reverbMix;
             }
+            tape_.process(left, right, tape);
             volumeSmooth_ += (volumeTarget - volumeSmooth_) * volumeCoef;
             left *= volumeSmooth_;
             right *= volumeSmooth_;

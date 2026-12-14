@@ -1,23 +1,29 @@
 package com.barname.prism.ui.panel
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -27,9 +33,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -39,17 +49,21 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.barname.prism.model.Param
 import com.barname.prism.ui.Label
+import com.barname.prism.ui.LocalHaptics
 import com.barname.prism.ui.theme.PrismColors
 import com.barname.prism.ui.theme.PrismType
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 
 /**
- * A ring knob. Drag up or down anywhere on it (a full turn is a 180 dp drag),
- * double-tap to return to the default. Horizontal swipes pass through so the
- * panel can still scroll.
+ * A ring knob. Drag up or down anywhere on it or its name (a full turn is a
+ * 180 dp drag), double-tap to return to the default. While it turns, the value
+ * floats above the finger and small ticks mark every tenth of the travel.
+ * Horizontal swipes pass through so the panel can still scroll.
  */
 @Composable
 fun Knob(
@@ -59,46 +73,74 @@ fun Knob(
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     diameter: Dp = 56.dp,
+    label: String = param.label,
+    format: (Float) -> String = param::format,
+    /** Haptic ticks across the travel; named stops can ask for fewer. */
+    detents: Int = 10,
 ) {
+    val haptics = LocalHaptics.current
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
+    val steps by rememberUpdatedState(detents)
     var active by remember { mutableStateOf(false) }
+    var lastDetent by remember { mutableIntStateOf(-1) }
     val travel = with(LocalDensity.current) { 180.dp.toPx() }
     val position = param.toNormalized(value)
     val emphasis by animateFloatAsState(if (active) 1f else 0f, tween(140), label = "knobActive")
-    val formatted = param.format(value)
+    val bubble by animateFloatAsState(
+        if (active) 1f else 0f,
+        if (active) spring(dampingRatio = 0.55f, stiffness = 600f) else tween(160),
+        label = "knobBubble",
+    )
+    val formatted = format(value)
+
+    fun detentOf(p: Float) = floor(p * steps + 0.0001f).toInt().coerceIn(0, steps)
 
     Column(
-        modifier = modifier.width(diameter + 22.dp),
+        modifier = modifier
+            .zIndex(if (active) 1f else 0f)
+            .width(diameter + 22.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                stateDescription = formatted
+                progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+                setProgress { target ->
+                    change(param.fromNormalized(target))
+                    true
+                }
+            }
+            .pointerInput(param) {
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        active = true
+                        lastDetent = detentOf(param.toNormalized(current))
+                        haptics.tick()
+                    },
+                    onDragEnd = { active = false },
+                    onDragCancel = { active = false },
+                ) { pointer, dy ->
+                    pointer.consume()
+                    val next = (param.toNormalized(current) - dy / travel).coerceIn(0f, 1f)
+                    val detent = detentOf(next)
+                    if (detent != lastDetent) {
+                        lastDetent = detent
+                        haptics.tick()
+                    }
+                    change(param.fromNormalized(next))
+                }
+            }
+            .pointerInput(param) {
+                detectTapGestures(onDoubleTap = {
+                    haptics.confirm()
+                    change(param.default)
+                })
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Box(
             modifier = Modifier
                 .size(diameter)
-                .semantics {
-                    contentDescription = param.label
-                    stateDescription = formatted
-                    progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
-                    setProgress { target ->
-                        change(param.fromNormalized(target))
-                        true
-                    }
-                }
-                .pointerInput(param) {
-                    detectVerticalDragGestures(
-                        onDragStart = { active = true },
-                        onDragEnd = { active = false },
-                        onDragCancel = { active = false },
-                    ) { pointer, dy ->
-                        pointer.consume()
-                        val next = param.toNormalized(current) - dy / travel
-                        change(param.fromNormalized(next))
-                    }
-                }
-                .pointerInput(param) {
-                    detectTapGestures(onDoubleTap = { change(param.default) })
-                }
                 .drawBehind { drawKnob(position, accent, emphasis) },
             contentAlignment = Alignment.Center,
         ) {
@@ -112,12 +154,50 @@ fun Knob(
                 }
                 Label(formatted, style = PrismType.value.copy(fontSize = PrismType.value.fontSize * scale))
             }
+            if (bubble > 0.01f) ValueBubble(formatted, accent, bubble, lift = diameter)
         }
         Label(
-            if (param == Param.Shape) formatted else param.label,
+            if (param == Param.Shape) formatted else label,
             style = PrismType.label,
             color = if (active) PrismColors.Paper else PrismColors.Mist,
         )
+    }
+}
+
+/** The value, large, floating above the knob while a finger turns it. */
+@Composable
+private fun ValueBubble(text: String, accent: Color, progress: Float, lift: Dp) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            // Sit above the knob without taking up layout space.
+            .layout { measurable, _ ->
+                val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+                layout(0, 0) { p.place(-p.width / 2, -lift.roundToPx() / 2 - p.height - 10.dp.roundToPx()) }
+            }
+            .graphicsLayer {
+                alpha = progress.coerceIn(0f, 1f)
+                scaleX = 0.7f + 0.3f * progress
+                scaleY = 0.7f + 0.3f * progress
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            },
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier
+                    .clip(shape)
+                    .background(accent)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Label(text, style = PrismType.bubble, color = PrismColors.Ink)
+            }
+            Canvas(Modifier.size(width = 12.dp, height = 6.dp)) {
+                val p = Path().apply {
+                    moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2f, size.height); close()
+                }
+                drawPath(p, accent)
+            }
+        }
     }
 }
 
@@ -132,12 +212,33 @@ private fun DrawScope.drawKnob(position: Float, accent: Color, emphasis: Float) 
         PrismColors.Paper.copy(alpha = 0.09f), 135f, 270f, false, topLeft, arcSize,
         style = Stroke(stroke, cap = StrokeCap.Round),
     )
+    // Tick marks around the track, brighter where the arc has reached.
+    val r0 = arcSize.width / 2f + stroke * 1.25f
+    for (i in 0..10) {
+        val a = Math.toRadians((135f + 27f * i).toDouble())
+        val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
+        val lit = i / 10f <= position + 0.001f
+        drawCircle(
+            if (lit) accent else PrismColors.Paper,
+            radius = 0.6.dp.toPx(),
+            center = center + dir * r0,
+            alpha = if (lit) 0.5f + 0.4f * emphasis else 0.14f,
+        )
+    }
     if (sweep > 0.5f) {
         drawArc(
-            accent, 135f, sweep, false, topLeft, arcSize, alpha = 0.14f + 0.22f * emphasis,
+            accent, 135f, sweep, false, topLeft, arcSize, alpha = 0.12f + 0.26f * emphasis,
             style = Stroke(stroke * 3.4f, cap = StrokeCap.Round), blendMode = BlendMode.Plus,
         )
-        drawArc(accent, 135f, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+        // The arc brightens towards its tip, so the eye finds the value.
+        rotate(135f) {
+            val end = (sweep / 360f).coerceAtLeast(0.01f)
+            drawArc(
+                Brush.sweepGradient(0f to accent.copy(alpha = 0.45f), end to accent, center = center),
+                0f, sweep, false, topLeft, arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+        }
     }
 
     val faceRadius = size.minDimension / 2f - inset - stroke * 1.7f
@@ -158,7 +259,8 @@ private fun DrawScope.drawKnob(position: Float, accent: Color, emphasis: Float) 
     val angle = Math.toRadians((135f + sweep).toDouble())
     val r = arcSize.width / 2f
     val dot = center + Offset((cos(angle) * r).toFloat(), (sin(angle) * r).toFloat())
-    drawCircle(PrismColors.Paper, radius = stroke * 0.8f, center = dot)
+    if (emphasis > 0f) drawCircle(accent, radius = stroke * (1.2f + 1.4f * emphasis), center = dot, alpha = 0.35f * emphasis)
+    drawCircle(PrismColors.Paper, radius = stroke * (0.8f + 0.25f * emphasis), center = dot)
 }
 
 /** The oscillator's current shape, drawn small enough to sit inside a knob. */

@@ -21,10 +21,10 @@ class PreviewSynth(override val sampleRate: Int = 48_000) : SynthEngine {
     override fun stop() = allNotesOff()
     override fun setParam(id: Int, value: Float) = Unit
 
-    override fun noteOn(slot: Int, note: Float, timbre: Float) {
+    override fun noteOn(slot: Int, note: Float, timbre: Float, delay: Float, gain: Float) {
         notes[slot] = note
         gates[slot] = true
-        levels[slot] = maxOf(levels[slot], 0.6f)
+        levels[slot] = maxOf(levels[slot], 0.6f * gain)
     }
 
     override fun noteMove(slot: Int, note: Float, timbre: Float) {

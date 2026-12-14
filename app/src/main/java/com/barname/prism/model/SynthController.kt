@@ -41,8 +41,18 @@ class SynthController(
     /** Hold keeps notes sounding after fingers lift, until the next fresh touch. */
     var hold by mutableStateOf(false)
 
+    /** What one finger plays: a single note or a chord built from the scale. */
+    var chordMode by mutableStateOf(ChordMode.Off)
+    var strum by mutableStateOf(Strum.Quick)
+
     val scale: Scale get() = Scales.all[scaleIndex.coerceIn(0, Scales.all.lastIndex)]
-    val presetName: String get() = Presets.all[presetIndex].name
+    val preset: Preset get() = Presets.all[presetIndex]
+    val presetName: String get() = preset.name
+
+    /** The sound source the current patch uses. */
+    val source: Engine get() = Engine.of(this[Param.Engine])
+
+    fun selectSource(source: Engine) = set(Param.Engine, source.ordinal.toFloat())
 
     init {
         restore()
@@ -88,6 +98,7 @@ class SynthController(
         p.edit().apply {
             for (param in Param.entries) putFloat("param.${param.name}", values[param.ordinal])
             putInt("presetIndex", presetIndex)
+            putString("presetName", presetName)
             putBoolean("presetEdited", presetEdited)
             putInt("root", root)
             putInt("scaleIndex", scaleIndex)
@@ -95,6 +106,8 @@ class SynthController(
             putBoolean("fretless", fretless)
             putBoolean("haptics", haptics)
             putString("laneSize", laneSize.name)
+            putString("chordMode", chordMode.name)
+            putString("strum", strum.name)
         }.apply()
     }
 
@@ -108,7 +121,9 @@ class SynthController(
             values[param.ordinal] = p.getFloat("param.${param.name}", param.default)
                 .coerceIn(param.min, param.max)
         }
-        presetIndex = p.getInt("presetIndex", 0).coerceIn(0, Presets.all.lastIndex)
+        // Presets are found by name so a reordered library keeps the right one.
+        presetIndex = Presets.indexOf(p.getString("presetName", null)).takeIf { it >= 0 }
+            ?: p.getInt("presetIndex", 0).coerceIn(0, Presets.all.lastIndex)
         presetEdited = p.getBoolean("presetEdited", false)
         root = p.getInt("root", 0).coerceIn(0, 11)
         scaleIndex = p.getInt("scaleIndex", Scales.defaultIndex).coerceIn(0, Scales.all.lastIndex)
@@ -117,6 +132,8 @@ class SynthController(
         haptics = p.getBoolean("haptics", true)
         laneSize = LaneSize.entries.firstOrNull { it.name == p.getString("laneSize", null) }
             ?: LaneSize.Regular
+        chordMode = ChordMode.entries.firstOrNull { it.name == p.getString("chordMode", null) } ?: ChordMode.Off
+        strum = Strum.entries.firstOrNull { it.name == p.getString("strum", null) } ?: Strum.Quick
     }
 
     private fun loadPresetValues(index: Int) {

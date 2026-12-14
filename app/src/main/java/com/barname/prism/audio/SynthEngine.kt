@@ -11,8 +11,12 @@ interface SynthEngine {
 
     fun setParam(id: Int, value: Float)
 
-    /** [note] is a fractional MIDI note number; [timbre] is 0 (dark) to 1 (bright). */
-    fun noteOn(slot: Int, note: Float, timbre: Float)
+    /**
+     * [note] is a fractional MIDI note number; [timbre] is 0 (dark) to 1 (bright).
+     * [delay] postpones the start in seconds (a strummed chord) and [gain]
+     * scales the note so a chord's voices together match a single note.
+     */
+    fun noteOn(slot: Int, note: Float, timbre: Float, delay: Float = 0f, gain: Float = 1f)
     fun noteMove(slot: Int, note: Float, timbre: Float)
     fun noteOff(slot: Int)
     fun allNotesOff()
@@ -27,6 +31,6 @@ interface SynthEngine {
     fun latencyMillis(): Double
 
     companion object {
-        const val SLOTS = 16
+        const val SLOTS = 24
     }
 }
