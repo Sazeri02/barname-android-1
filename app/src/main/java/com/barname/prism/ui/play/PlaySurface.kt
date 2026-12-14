@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -44,18 +45,16 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
-import com.barname.prism.model.Notes
-import com.barname.prism.model.PitchColors
-import com.barname.prism.model.SynthController
+import androidx.compose.ui.unit.sp
+import com.barname.prism.model.*
 import com.barname.prism.ui.theme.PrismColors
 import com.barname.prism.ui.theme.PrismType
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The instrument itself: a full-bleed night sky of lanes, one per note. Fingers
@@ -156,7 +155,7 @@ fun PlaySurface(
             .fillMaxSize()
             .onSizeChanged { size = it }
             .systemGestureExclusion()
-            .semantics { contentDescription = "Play surface. Touch to play; higher is brighter." }
+            .semantics { contentDescription = words("Touch to play. Slide up for a brighter sound.", "برای نواختن لمس کنید و برای صدای روشن‌تر به بالا بکشید") }
             .pointerInput(field) {
                 try {
                     awaitPointerEventScope {
@@ -184,7 +183,7 @@ fun PlaySurface(
                 }
             },
     ) {
-        val time = frameNanos / 1e9f
+        val time = (frameNanos / 1e9).rem(628.31853).toFloat()
         val v = visuals ?: return@Canvas
         drawSurface(v, field, light, scope, sky, textMeasurer, controller.fretless, time, reducedMotion)
     }
@@ -216,7 +215,7 @@ class SurfaceVisuals(val layout: PlayLayout, textMeasurer: TextMeasurer, density
     val isRoot = BooleanArray(notes.size) { Notes.pitchClass(notes[it]) == Notes.pitchClass(notes[0]) }
 
     val background = Brush.verticalGradient(
-        0f to Color(0xFF1B1E55),
+        0f to Color(0xFF0B0A19),
         0.55f to PrismColors.Ink,
         1f to PrismColors.InkDeep,
         startY = 0f,
@@ -234,28 +233,28 @@ class SurfaceVisuals(val layout: PlayLayout, textMeasurer: TextMeasurer, density
 
     val washes = Array(notes.size) { i ->
         val c = laneColors[i]
-        val a = if (isRoot[i]) 0.24f else 0.15f
+        val a = if (isRoot[i]) 0.32f else 0.22f
         Brush.verticalGradient(
             0f to c.copy(alpha = a),
-            0.6f to c.copy(alpha = a * 0.35f),
-            1f to c.copy(alpha = a * 0.12f),
+            0.38f to c.copy(alpha = a * 0.25f),
+            0.72f to c.copy(alpha = a * 0.35f),
+            1f to c.copy(alpha = a * 1.4f),
             startY = 0f,
             endY = layout.height,
         )
     }
 
-    private fun beam(color: (Float) -> Color): Brush {
-        val stops = Array(notes.size) { i ->
-            (layout.laneCenter(i) / layout.width) to color(notes[i].toFloat())
-        }
-        return Brush.horizontalGradient(*stops, startX = 0f, endX = layout.width)
-    }
-
-    val beamBrush = beam { PitchColors.glow(it) }
-    val beamCoreBrush = beam { PitchColors.pale(it) }
+    // A continuous spectrum for the moving fabric, independent of scale.
+    val silk = Brush.horizontalGradient(listOf(
+        Color(0xFFFF677A), Color(0xFFFFB445), Color(0xFFFFE87A), Color(0xFF49FFBD),
+        Color(0xFF38E9FF), Color(0xFF619BFF), Color(0xFFB267FF), Color(0xFFFF5FBD),
+    ))
+    val contour = FloatArray(145)
+    val fold = FloatArray(145)
+    val scopeOffset = FloatArray(145)
 
     val labels: Array<TextLayoutResult> = Array(notes.size) { i ->
-        val text = if (isRoot[i]) Notes.fullName(notes[i]) else Notes.name(notes[i])
+        val text = pitch(notes[i], isRoot[i])
         textMeasurer.measure(text, PrismType.laneLabel)
     }
 
@@ -297,6 +296,7 @@ private fun DrawScope.drawSurface(
     val w = l.laneWidth
     val h = size.height
     val dp = density
+    val mini = h < 160f * dp
 
     // The opening: a beam of white light crosses the sky from the left and
     // leaves each lane lit in its own colour as it passes.
@@ -329,22 +329,22 @@ private fun DrawScope.drawSurface(
         )
     }
 
-    // One tinted lane per note.
+    val gap = 2.2f * dp
+    val padSize = Size(w - gap * 2, h - dp * 2)
+    val corners = CornerRadius(16f * dp)
     for (i in v.notes.indices) {
-        val r = reveal(l.laneCenter(i))
-        if (r <= 0f) continue
-        drawRect(v.washes[i], topLeft = Offset(i * w, 0f), size = Size(w, h), alpha = r)
-    }
-    if (fretless) {
-        // Exact pitches sit on the lane centres; mark them with fine threads.
-        for (i in v.notes.indices) {
-            val x = l.laneCenter(i)
-            drawLine(v.laneColors[i].copy(alpha = if (v.isRoot[i]) 0.35f else 0.16f), Offset(x, 0f), Offset(x, h), 1f * dp, alpha = reveal(x))
-        }
-    } else {
-        for (i in 1 until v.notes.size) {
-            val x = i * w
-            drawLine(PrismColors.Paper.copy(alpha = 0.05f), Offset(x, 0f), Offset(x, h), 1f * dp, alpha = reveal(x))
+        val x = l.laneCenter(i)
+        val r = reveal(x)
+        val c = v.laneColors[i]
+        val at = Offset(i * w + gap, dp)
+        drawRoundRect(v.washes[i], at, padSize, corners, alpha = r)
+        drawRoundRect(c, at, padSize, corners, alpha = r * .35f, style = Stroke(.85f * dp))
+        // A short light at the head of each key. The tonic has a longer bar.
+        val half = w * if (v.isRoot[i]) .27f else .12f
+        if (!mini) drawLine(c, Offset(x - half, 12f * dp), Offset(x + half, 12f * dp),
+            3f * dp, StrokeCap.Round, alpha = r)
+        if (fretless) {
+            drawLine(c, Offset(x, 18f * dp), Offset(x, h - 42f * dp), dp, alpha = .35f * r)
         }
     }
 
@@ -368,61 +368,49 @@ private fun DrawScope.drawSurface(
                 startY = 0f,
                 endY = h,
             )
-            drawRect(brush, topLeft = Offset(cx - w / 2f, 0f), size = Size(w, h), alpha = on, blendMode = BlendMode.Plus)
+            drawRoundRect(brush, Offset(cx - w / 2f + gap, dp), padSize, corners, alpha = on, blendMode = BlendMode.Plus)
             val strike = t.strike * on
             if (strike > 0.02f) {
-                drawRect(
-                    PitchColors.pale(note), topLeft = Offset(cx - w / 2f, 0f), size = Size(w, h),
+                drawRoundRect(
+                    PitchColors.pale(note), Offset(cx - w / 2f + gap, dp), padSize, corners,
                     alpha = 0.22f * strike * weight, blendMode = BlendMode.Plus,
                 )
             }
         }
     }
 
-    // ---- lane names along the bottom ---------------------------------------------------------
-    for (i in v.notes.indices) {
-        val tl = v.labels[i]
-        val color = if (v.isRoot[i]) v.laneColors[i] else PrismColors.Mist.copy(alpha = 0.55f)
-        drawText(
-            tl,
-            color = color,
-            topLeft = Offset(l.laneCenter(i) - tl.size.width / 2f, h - tl.size.height - 16f * dp),
-            alpha = reveal(l.laneCenter(i)),
-        )
+    // A bank of fine strands twists around a shared spine. Sample the
+    // actual waveform once per x, then fan it through the strands.
+    val phase = if (reducedMotion) 0f else time * .4f
+    val last = v.contour.lastIndex
+    val end = if (intro >= 1f) last else (last * sweepX / size.width).toInt().coerceIn(0, last)
+    for (i in 0..end) {
+        val f = i.toFloat() / last
+        val signal = scope.values[(f * (scope.points - 1)).toInt()]
+        v.contour[i] = h * (.43f + .092f * sin(f * 13f - phase) + .06f * sin(f * 19f + phase + 1.3f))
+        v.fold[i] = h * (.135f * sin(f * 12f + phase + .4f) + .045f * sin(f * 23f - phase))
+        v.scopeOffset[i] = h * (.075f * sin(f * 17f - phase) - .108f * signal)
     }
-
-    // ---- the beam: live waveform, pinned at both edges like a string ----------------------
-    val points = scope.points
     val path = v.beamPath
-    path.reset()
-    val mid = h * 0.5f
-    val amp = h * 0.17f
-    val beamEnd = minOf(sweepX, size.width)
-    for (p in 0 until points) {
-        val f = p.toFloat() / (points - 1)
-        val x = f * size.width
-        if (x > beamEnd) break
-        val pin = sin(PI * f).toFloat().pow(0.7f)
-        val y = mid - scope.values[p] * amp * pin
-        if (p == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    for (j in -17..17 step if (mini) 3 else 1) {
+        path.reset()
+        val depth = j / 17f
+        for (i in 0..end) {
+            val x = size.width * i / last
+            val y = v.contour[i] + depth * v.fold[i] + (1f - depth * depth) * v.scopeOffset[i]
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        if (j % 6 == 0) {
+            drawPath(path, v.silk, alpha = .065f, style = Stroke(17f * dp), blendMode = BlendMode.Plus)
+        }
+        val edge = j == -17 || j == 17
+        drawPath(path, v.silk, alpha = if (edge) .93f else .52f,
+            style = Stroke((if (edge) 1.4f else .66f) * dp, join = StrokeJoin.Round), blendMode = BlendMode.Plus)
+        if (j == 0 && scope.energy > .01f) {
+            drawPath(path, Color.White, alpha = scope.energy * .78f, style = Stroke(1.6f * dp, join = StrokeJoin.Round))
+        }
     }
-    val e = scope.energy
-    drawPath(
-        path, v.beamBrush, alpha = 0.08f + 0.22f * e,
-        style = Stroke(width = (12f + 18f * e) * dp, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        blendMode = BlendMode.Plus,
-    )
-    drawPath(
-        path, v.beamBrush, alpha = 0.32f + 0.5f * e,
-        style = Stroke(width = (2.5f + 2.5f * e) * dp, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        blendMode = BlendMode.Plus,
-    )
-    drawPath(
-        path, v.beamCoreBrush, alpha = 0.2f + 0.7f * e,
-        style = Stroke(width = 1.1f * dp, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        blendMode = BlendMode.Plus,
-    )
-    if (intro < 1f) drawIntroHead(sweepX, mid, intro)
+    if (intro < 1f) drawIntroHead(sweepX, v.contour[end], intro)
 
     // ---- ripples where fingers landed: three rings, split like light through glass --------
     for (i in 0 until light.rippleCount) {
@@ -561,14 +549,15 @@ private fun DrawScope.drawSurface(
 
     // ---- what each finger plays, above it, in its own light ----------------------------------
     for (t in field.touches) {
-        if (!t.sounding) continue
+        if (!t.sounding || mini) continue
         val c = PitchColors.glow(t.note)
         val style = if (t.isChord) PrismType.chordBloom else PrismType.noteBloom
-        val tl = textMeasurer.measure(t.label, style)
-        val gap = 58f * dp
-        val above = t.y - gap - tl.size.height - (if (t.isChord) 14f * dp * (t.intervals.size - 1) else 0f)
-        val y = if (above > 64f * dp) above else t.y + gap
-        val topLeft = Offset(t.x - tl.size.width / 2f, y)
+        val label = harmony(t.label)
+        val tl = textMeasurer.measure(label, if (label.length > 5) style.copy(fontSize = 17.sp) else style)
+        val lift = 42f * dp
+        val above = t.y - lift - tl.size.height - (if (t.isChord) 14f * dp * (t.intervals.size - 1) else 0f)
+        val y = (if (above > 8f * dp) above else t.y + lift).coerceAtMost(h - tl.size.height - 46f * dp)
+        val topLeft = Offset((t.x - tl.size.width / 2f).coerceIn(4f * dp, maxOf(4f * dp, size.width - tl.size.width - 4f * dp)), y)
         val pop = 1f + 0.14f * t.strike
         val a = t.glow.coerceIn(0f, 1f)
         scale(pop, pivot = Offset(t.x, y + tl.size.height / 2f)) {
@@ -579,6 +568,19 @@ private fun DrawScope.drawSurface(
     }
 
     drawRect(v.vignette)
+    for (i in v.notes.indices) {
+        val tl = v.labels[i]
+        val x = l.laneCenter(i)
+        val c = PitchColors.glow(v.notes[i].toFloat())
+        val on = v.isRoot[i] || field.touches.any { it.sounding && it.lane == i }
+        val y = if (mini) h * .6f else h - 24f * dp
+        if (on || mini) {
+            drawRoundRect(if (on) c else PrismColors.InkDeep, Offset(x - w * .37f, y - 14f * dp), Size(w * .74f, 28f * dp),
+                CornerRadius(10f * dp), alpha = reveal(x))
+        }
+        drawText(tl, color = if (on) PrismColors.InkDeep else c,
+            topLeft = Offset(x - tl.size.width / 2f, y - tl.size.height / 2f), alpha = reveal(x))
+    }
 }
 
 /** 0 before a strummed chord's [k]th note starts, rising to 1 as it sounds. */

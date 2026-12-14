@@ -12,3 +12,5 @@
 *.apk
 *.aab
 !/release/*.apk
+
+.kotlin/

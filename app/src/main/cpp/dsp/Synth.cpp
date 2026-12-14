@@ -182,6 +182,12 @@ void Synth::render(float* out, int frames) {
     reverb_.setSize(clampf(snapshot_[kReverbSize], 0.f, 1.f));
     pollSlots();
 
+    delay_.setTone(clampf(snapshot_[kDelayTone], 450.f, 14000.f));
+    reverb_.setAir(clampf(snapshot_[kAir], 800.f, 16000.f));
+    const float chorusRate = clampf(snapshot_[kChorusRate], 0.05f, 2.f);
+    const float width = clampf(snapshot_[kWidth], 0.f, 1.5f);
+    const float fx = clampf(snapshot_[kFx], 0.f, 1.f);
+    const float mixCoef = onePoleCoef(0.008f, sampleRate_);
     const float chorusMix = clampf(snapshot_[kChorus], 0.f, 1.f);
     const float delayTime = clampf(snapshot_[kDelayTime], 0.02f, 2.f);
     const float delayFeedback = clampf(snapshot_[kDelayFeedback], 0.f, 0.92f);
@@ -208,7 +214,7 @@ void Synth::render(float* out, int frames) {
             flutterPhase_ = wrap01(flutterPhase_ + 6.1f * dt);
             if (tapeRng_.uniform() < dt * 1.5f) driftTarget_ = tapeRng_.bipolar();
             drift_ += (driftTarget_ - drift_) * std::min(1.f, dt * 0.8f);
-            ctx_.pitchOffset = tape * (0.17f * sinePhase(wowPhase_) + 0.035f * sinePhase(flutterPhase_) +
+            ctx_.pitchOffset = tape * fx_ * (0.17f * sinePhase(wowPhase_) + 0.035f * sinePhase(flutterPhase_) +
                                        0.06f * drift_);
         } else {
             ctx_.pitchOffset = 0.f;
@@ -226,16 +232,26 @@ void Synth::render(float* out, int frames) {
 
             float left = l[i];
             float right = r[i];
-            tremolo_.process(left, right, tremolo, tremoloRate);
-            chorus_.process(left, right, chorusMix);
-            delay_.process(left, right, delayTime, delayFeedback, delayMix);
-            if (reverbMix > 0.0005f) {
-                float wl, wr;
-                reverb_.process(left, right, wl, wr, shimmer);
-                left += wl * reverbMix;
-                right += wr * reverbMix;
-            }
+            // Smooth live fader moves at sample rate. Both paths have the
+            // same fixed rotor latency, even during a full rack bypass.
+            fx_ += (fx - fx_) * mixCoef;
+            width_ += (width - width_) * mixCoef;
+            chorusMix_ += (chorusMix - chorusMix_) * mixCoef;
+            delayMix_ += (delayMix - delayMix_) * mixCoef;
+            roomMix_ += (reverbMix - roomMix_) * mixCoef;
+            shimmer_ += (shimmer - shimmer_) * mixCoef;
+            tremolo_.process(left, right, tremolo * fx_, tremoloRate);
+            const float directL = left, directR = right;
+            chorus_.process(left, right, chorusMix_, chorusRate);
+            delay_.process(left, right, delayTime, delayFeedback, delayMix_);
+            float wl, wr;
+            reverb_.process(left, right, wl, wr, shimmer_);
+            left += wl * roomMix_;
+            right += wr * roomMix_;
             tape_.process(left, right, tape);
+            const float side = 0.5f * (left - right) * (width_ - 1.f);
+            left = lerp(directL, left + side, fx_);
+            right = lerp(directR, right - side, fx_);
             volumeSmooth_ += (volumeTarget - volumeSmooth_) * volumeCoef;
             left *= volumeSmooth_;
             right *= volumeSmooth_;

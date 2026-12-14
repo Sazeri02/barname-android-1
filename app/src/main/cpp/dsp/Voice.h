@@ -179,7 +179,8 @@ public:
         const float vib = sinePhase(vibratoPhase_) * ctx.vibratoSemis * vibratoOnset_ * vibratoOnset_;
 
         const float pitch = note_ + vib + ctx.pitchOffset;
-        const float baseHz = noteToHz(pitch);
+        // Very high chord extensions on wide tablets can exceed Nyquist.
+        const float baseHz = std::min(noteToHz(pitch), ctx.sampleRate * 0.44f);
         const float centreDt = baseHz * ctx.invSampleRate;
 
         // Filter cutoff in note space: base + envelope + touch height + key tracking.
@@ -319,6 +320,7 @@ private:
                 break;
             case kEnginePluck: {
                 exciteRemaining_ = static_cast<int>(ctx.sampleRate / noteToHz(note_)) + 1;
+                exciteStep_ = 1.f / static_cast<float>(exciteRemaining_);
                 exciteLp_ = 0.f;
                 exciteAmp_ = 0.65f + 0.5f * hardness;
                 engineLevel_ = 1.f;
@@ -403,7 +405,7 @@ private:
         // Modulation index: Color sets the bark, touch height plays it like velocity.
         const float tame = clampf(1.45f - (note_ - 48.f) / 40.f, 0.35f, 1.45f);
         const float index = (0.25f + 2.6f * ctx.color) * (0.3f + 0.9f * timbre_) *
-                            (0.32f + 0.68f * keysIndexEnv_) * tame;
+                            (0.32f + 0.68f * keysIndexEnv_) * tame * clampf((0.24f - dt) * 6.f, 0.f, 1.f);
         // The tine sits 14 partials up; fade it before it folds over Nyquist.
         const float tineHz = dt * 15.f;
         const float tineFade = clampf((0.45f - tineHz) * 10.f, 0.f, 1.f);
@@ -477,7 +479,13 @@ private:
             if (exciteRemaining_ > 0) {
                 --exciteRemaining_;
                 exciteLp_ += (rng_.bipolar() - exciteLp_) * exciteCoef;
-                excite = exciteLp_ * exciteNorm * exciteAmp_;
+                // A random burst alone can nearly cancel the fundamental.
+                // Give the string a repeatable initial displacement, with
+                // more pick noise as the player moves up the key.
+                const float phase = exciteRemaining_ * exciteStep_;
+                const float body = 0.42f * sinePhase(phase);
+                const float pick = exciteLp_ * exciteNorm * (0.55f + 0.4f * bright);
+                excite = (body + pick) * exciteAmp_;
             }
             const float y1 = stringRead(a, delay1);
             const float v1 = (1.f - lossB) * y1 + lossB * lossPrev_[0];
@@ -555,10 +563,12 @@ private:
     void renderMallet(float* outL, float* outR, int n, const VoiceContext& ctx, float dt) {
         const float keyScale = std::exp2(-(note_ - 60.f) / 24.f);
         float dts[4];
+        float band[4];
         float decay[4];
         for (int k = 0; k < 4; ++k) {
-            dts[k] = dt * ctx.malletRatio[k];
-            if (dts[k] >= 0.45f) modeAmp_[k] = 0.f;
+            const float rate = dt * ctx.malletRatio[k];
+            band[k] = clampf((0.48f - rate) / 0.1f, 0.f, 1.f);
+            dts[k] = wrap01(rate);
             const float t60 = std::max(0.02f, ctx.malletDecay[k] * keyScale);
             decay[k] = std::exp(-6.9078f / (t60 * ctx.sampleRate));
         }
@@ -571,7 +581,7 @@ private:
             float right = 0.f;
             for (int k = 0; k < 4; ++k) {
                 if (modeAmp_[k] < 1.0e-6f) continue;
-                const float v = sinePhase(modePhase_[k]) * modeAmp_[k];
+                const float v = sinePhase(modePhase_[k]) * modeAmp_[k] * band[k];
                 const float p = kModePan[k] * width;
                 left += v * (1.f - p);
                 right += v * (1.f + p);
@@ -747,6 +757,7 @@ private:
     int stringWrite_ = 0;
     float lossPrev_[2] = {0.f, 0.f};
     int exciteRemaining_ = 0;
+    float exciteStep_ = 0.f;
     float exciteLp_ = 0.f;
     float exciteAmp_ = 1.f;
     float pluckLevel_ = 0.f;

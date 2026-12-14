@@ -66,7 +66,7 @@ class SynthController(
         if (values[param.ordinal] == v) return
         values[param.ordinal] = v
         engine.setParam(param.id, v)
-        presetEdited = true
+        if (param != Param.Volume) presetEdited = true
     }
 
     fun loadPreset(index: Int) {
@@ -117,14 +117,19 @@ class SynthController(
             loadPresetValues(0)
             return
         }
-        for (param in Param.entries) {
-            values[param.ordinal] = p.getFloat("param.${param.name}", param.default)
-                .coerceIn(param.min, param.max)
-        }
         // Presets are found by name so a reordered library keeps the right one.
         presetIndex = Presets.indexOf(p.getString("presetName", null)).takeIf { it >= 0 }
             ?: p.getInt("presetIndex", 0).coerceIn(0, Presets.all.lastIndex)
         presetEdited = p.getBoolean("presetEdited", false)
+        // Existing edits survive upgrades. Newly introduced controls inherit
+        // the patch's voicing, and untouched presets follow the new bank.
+        val bank = preset.values()
+        for (param in Param.entries) {
+            val initial = bank[param.ordinal]
+            values[param.ordinal] = if (presetEdited || param == Param.Volume) {
+                p.getFloat("param.${param.name}", initial).coerceIn(param.min, param.max)
+            } else initial
+        }
         root = p.getInt("root", 0).coerceIn(0, 11)
         scaleIndex = p.getInt("scaleIndex", Scales.defaultIndex).coerceIn(0, Scales.all.lastIndex)
         octave = p.getInt("octave", 3).coerceIn(MIN_OCTAVE, MAX_OCTAVE)

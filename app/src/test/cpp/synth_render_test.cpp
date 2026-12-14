@@ -209,6 +209,42 @@ int main(int argc, char** argv) {
     synth.setParam(prism::kVolume, 1.f);
     run(2.0f);
 
+    // 7. The rack must remain stable through full-range live moves. Width
+    // zero should collapse the wet path to mono after the fader settles.
+    for (float rate : {44100.f, 48000.f, 96000.f}) {
+        Synth live;
+        live.prepare(rate);
+        live.setParam(prism::kChorus, 1.f);
+        live.setParam(prism::kDelayFeedback, 0.9f);
+        live.setParam(prism::kShimmer, 1.f);
+        live.noteOn(0, 53.f, 0.75f);
+        float diff = 0.f, peak = 0.f;
+        for (int b = 0; b < 600; ++b) {
+            const float t = b < 360 ? b / 360.f : 1.f;
+            live.setParam(prism::kDelayTone, 450.f + t * 13550.f);
+            live.setParam(prism::kChorusRate, 0.05f + t * 1.95f);
+            live.setParam(prism::kAir, 16000.f - t * 15200.f);
+            live.setParam(prism::kDelayMix, t);
+            live.setParam(prism::kReverbMix, t);
+            live.setParam(prism::kWidth, 1.5f * (1.f - t));
+            live.setParam(prism::kFx, t);
+            live.render(block.data(), kBlock);
+            for (int i = 0; i < kBlock * 2; i += 2) {
+                const float l = block[i], r = block[i + 1];
+                if (!std::isfinite(l) || !std::isfinite(r) || std::max(std::fabs(l), std::fabs(r)) > 1.f) {
+                    std::printf("FAIL: rack sweep at %.0f Hz\n", rate);
+                    return 1;
+                }
+                if (b >= 580) {
+                    diff = std::max(diff, std::fabs(l - r));
+                    peak = std::max(peak, std::fabs(l));
+                }
+            }
+        }
+        std::printf("%.0f Hz rack sweep, mono difference %.6f\n", rate, diff);
+        if (peak < 0.005f || diff > 0.0001f) ++failures;
+    }
+
     // ---- analysis ---------------------------------------------------------------
     double sumSq = 0;
     float peak = 0;

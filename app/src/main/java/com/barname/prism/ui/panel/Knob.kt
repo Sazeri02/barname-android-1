@@ -50,7 +50,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.barname.prism.model.Param
+import com.barname.prism.model.*
 import com.barname.prism.ui.Label
 import com.barname.prism.ui.LocalHaptics
 import com.barname.prism.ui.theme.PrismColors
@@ -73,7 +73,7 @@ fun Knob(
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     diameter: Dp = 56.dp,
-    label: String = param.label,
+    label: String = param.title,
     format: (Float) -> String = param::format,
     /** Haptic ticks across the travel; named stops can ask for fewer. */
     detents: Int = 10,
@@ -82,6 +82,7 @@ fun Knob(
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
     val steps by rememberUpdatedState(detents)
+    var positionOnDrag by remember { mutableStateOf(0f) }
     var active by remember { mutableStateOf(false) }
     var lastDetent by remember { mutableIntStateOf(-1) }
     val travel = with(LocalDensity.current) { 180.dp.toPx() }
@@ -92,7 +93,7 @@ fun Knob(
         if (active) spring(dampingRatio = 0.55f, stiffness = 600f) else tween(160),
         label = "knobBubble",
     )
-    val formatted = format(value)
+    val formatted = reading(format(value))
 
     fun detentOf(p: Float) = floor(p * steps + 0.0001f).toInt().coerceIn(0, steps)
 
@@ -113,14 +114,18 @@ fun Knob(
                 detectVerticalDragGestures(
                     onDragStart = {
                         active = true
-                        lastDetent = detentOf(param.toNormalized(current))
+                        positionOnDrag = param.toNormalized(current)
+                        lastDetent = detentOf(positionOnDrag)
                         haptics.tick()
                     },
                     onDragEnd = { active = false },
                     onDragCancel = { active = false },
                 ) { pointer, dy ->
                     pointer.consume()
-                    val next = (param.toNormalized(current) - dy / travel).coerceIn(0f, 1f)
+                    // Move away from the dial horizontally for fine adjustment.
+                    val precision = 1f + kotlin.math.abs(pointer.position.x - size.width / 2f) / size.width
+                    val next = (positionOnDrag - dy / (travel * precision)).coerceIn(0f, 1f)
+                    positionOnDrag = next
                     val detent = detentOf(next)
                     if (detent != lastDetent) {
                         lastDetent = detent
@@ -152,7 +157,11 @@ fun Knob(
                     formatted.length >= 5 -> 0.84f
                     else -> 1f
                 }
-                Label(formatted, style = PrismType.value.copy(fontSize = PrismType.value.fontSize * scale))
+                val compact = if (persian && formatted.length > 7) {
+                    // The lifted value bubble always spells out the full unit.
+                    formatted.substringBefore(" ")
+                } else formatted
+                Label(compact, style = PrismType.value.copy(fontSize = PrismType.value.fontSize * scale))
             }
             if (bubble > 0.01f) ValueBubble(formatted, accent, bubble, lift = diameter)
         }

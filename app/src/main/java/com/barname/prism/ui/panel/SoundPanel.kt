@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,31 +13,13 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +29,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -55,14 +40,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.barname.prism.model.Category
-import com.barname.prism.model.Engine
-import com.barname.prism.model.Param
-import com.barname.prism.model.PitchColors
-import com.barname.prism.model.Preset
-import com.barname.prism.model.Presets
-import com.barname.prism.model.SynthController
-import com.barname.prism.ui.Dot
+import androidx.compose.ui.unit.sp
+import com.barname.prism.model.*
+import com.barname.prism.ui.Chip
 import com.barname.prism.ui.EngineGlyph
 import com.barname.prism.ui.GlowDot
 import com.barname.prism.ui.Label
@@ -71,12 +51,14 @@ import com.barname.prism.ui.Pill
 import com.barname.prism.ui.halo
 import com.barname.prism.ui.theme.PrismColors
 import com.barname.prism.ui.theme.PrismType
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 
-private val KnobColumn: Dp = 74.dp
-private val GraphHeight: Dp = 34.dp
+internal val StudioHeight = 298.dp
+private val KnobColumn: Dp = 80.dp
+private val GraphHeight: Dp = 24.dp
 private val EngineTileWidth: Dp = 70.dp
-private val EngineTileHeight: Dp = 64.dp
+private val EngineTileHeight: Dp = 60.dp
 
 /** Each section takes its accent from the next part of the spectrum, left to right. */
 private object GroupHue {
@@ -84,30 +66,38 @@ private object GroupHue {
     val source = PitchColors.glow(1.3f)
     val filter = PitchColors.glow(2.6f)
     val envelope = PitchColors.glow(4.6f)
-    val motion = PitchColors.glow(7f)
-    val space = PitchColors.glow(9.2f)
-    val output = PitchColors.glow(10.8f)
 }
 
 /** A knob and how to name its value. */
 private class KnobSpec(
     val param: Param,
-    val label: String = param.label,
+    val label: String = param.title,
     val format: (Float) -> String = param::format,
     val detents: Int = 10,
 )
 
+enum class Page(val title: String) {
+    Sounds(words("Sounds", "صداها")),
+    Voice(words("Voice", "ساز")),
+    Motion(words("Motion", "جنبش")),
+    Space(words("Space", "فضا")),
+    Master(words("Master", "خروجی")),
+}
+
 /**
  * The sound editor, sliding up over the lower part of the surface. The strip of
  * surface left above it stays playable, so a held note can be shaped live.
- * Swipe down on the library to put it away.
+ * Swipe down on the tab row to put it away.
  */
 @Composable
 fun SoundPanel(
     controller: SynthController,
+    page: Page,
+    onPage: (Page) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val availableForTitle = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 805
     val spectrum = remember { PrismColors.spectrumBrush() }
     val scope = rememberCoroutineScope()
     val pull = remember { Animatable(0f) }
@@ -120,7 +110,7 @@ fun SoundPanel(
             .graphicsLayer { translationY = pull.value }
             .background(
                 Brush.verticalGradient(
-                    listOf(PrismColors.Dusk.copy(alpha = 0.97f), PrismColors.InkDeep.copy(alpha = 0.985f)),
+                    listOf(PrismColors.Dusk, PrismColors.InkDeep),
                 ),
             )
             // Swallow touches so nothing falls through to the play surface.
@@ -138,7 +128,7 @@ fun SoundPanel(
                     cornerRadius = CornerRadius(bar.height / 2f), alpha = 0.22f,
                 )
             }
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .height(StudioHeight)
             .padding(top = 12.dp, bottom = 10.dp),
     ) {
         Box(
@@ -159,177 +149,188 @@ fun SoundPanel(
                 }
             },
         ) {
-            PresetLibrary(controller, onClose)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Page.entries.forEach { tab ->
+                        Chip(tab.title, selected = page == tab, accent = orchid, onClick = { onPage(tab) })
+                    }
+                }
+                Box(Modifier.widthIn(max = 165.dp)) {
+                    if (availableForTitle) {
+                        Label(controller.preset.title, Modifier.padding(horizontal = 14.dp),
+                            PrismType.presetName.copy(fontSize = 12.sp), PitchColors.glow(controller.preset.hue))
+                    }
+                }
+                if (page != Page.Sounds) {
+                    Pill(onClick = { controller.loadPreset(controller.presetIndex) },
+                        horizontalPadding = 10.dp, description = words("Restore preset", "بازگرداندن صدای نخست")) {
+                        Label(words("Reset", "بازنشانی"))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Pill(onClick = onClose, description = words("Close sound panel", "بستن تنظیم صدا"),
+                    selected = true, accent = mint, horizontalPadding = 14.dp) {
+                    Label(words("Done", "بستن"))
+                }
+            }
         }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp),
-        ) {
-            EngineGroup(controller)
-            GroupDivider()
-            val source = controller.source
-            val first = if (source.usesShape) {
-                KnobSpec(Param.Shape, detents = 3)
-            } else {
-                KnobSpec(
-                    Param.Color, label = source.colorLabel, format = source::formatColor,
-                    detents = if (source.stopCount > 1) source.stopCount - 1 else 10,
-                )
+        Spacer(Modifier.height(10.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth().height(218.dp).padding(horizontal = 10.dp)) {
+            val available = maxWidth
+            when (page) {
+                Page.Sounds -> Library(controller)
+                Page.Voice -> Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    EngineGroup(controller)
+                    GroupDivider()
+                    val source = controller.source
+                    val first = if (source.usesShape) KnobSpec(Param.Shape, detents = 3) else
+                        KnobSpec(Param.Color, source.timbre, source::formatColor,
+                            if (source.stopCount > 1) source.stopCount - 1 else 10)
+                    Group(words("Source", "سرچشمه"), GroupHue.source, controller,
+                        listOf(first, KnobSpec(Param.Spread), KnobSpec(Param.Sub), KnobSpec(Param.Noise)), 2) {
+                        SourceGraph(controller, GroupHue.source, it)
+                    }
+                    GroupDivider()
+                    Group(words("Filter", "پالایش"), GroupHue.filter, controller,
+                        specs(Param.Cutoff, Param.Resonance, Param.Drive, Param.TouchDepth, Param.FilterEnv, Param.FilterDecay), 3) {
+                        FilterGraph(controller, GroupHue.filter, it)
+                    }
+                    GroupDivider()
+                    Group(words("Envelope", "پوش صدا"), GroupHue.envelope, controller,
+                        specs(Param.Attack, Param.Decay, Param.Sustain, Param.Release), 2) {
+                        EnvelopeGraph(controller, GroupHue.envelope, it)
+                    }
+                }
+                Page.Motion -> Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    Column(Modifier.width((available * .44f).coerceAtLeast(230.dp)).padding(horizontal = 14.dp)) {
+                        GroupTitle(words("Pitch", "زیر و بمی"), sky)
+                        Spacer(Modifier.height(12.dp))
+                        MotionGraph(controller, sky, Modifier.fillMaxWidth().height(84.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            for (param in listOf(Param.Glide, Param.VibratoDepth, Param.VibratoRate)) {
+                                Knob(param, controller[param], sky, { controller.set(param, it) })
+                            }
+                        }
+                    }
+                    GroupDivider()
+                    for ((amount, rate, color) in listOf(
+                        Triple(Param.Tremolo, Param.TremoloRate, orchid),
+                        Triple(Param.Chorus, Param.ChorusRate, mint),
+                    )) {
+                        Column(Modifier.width((available * .275f).coerceAtLeast(165.dp)).padding(horizontal = 14.dp)) {
+                            GroupTitle(amount.title, color)
+                            Spacer(Modifier.height(12.dp))
+                            Fader(controller, amount, color)
+                            Fader(controller, rate, color)
+                        }
+                    }
+                }
+                Page.Space -> Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    Group(words("Echo", "پژواک"), sky, controller,
+                        specs(Param.DelayMix, Param.DelayTime, Param.DelayFeedback, Param.DelayTone), 2) {
+                        SpaceGraph(controller, sky, it)
+                    }
+                    SpacePad(controller, Modifier.width((available - 362.dp).coerceAtLeast(250.dp))
+                        .fillMaxHeight().padding(horizontal = 12.dp, vertical = 3.dp))
+                    Group(words("Hall", "تالار"), orchid, controller,
+                        specs(Param.ReverbMix, Param.ReverbSize, Param.Air, Param.Shimmer), 2) {
+                        SpaceGraph(controller, orchid, it)
+                    }
+                }
+                Page.Master -> Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    Column(Modifier.width(178.dp).padding(horizontal = 12.dp)) {
+                        GroupTitle(words("Output", "خروجی"), mint)
+                        Spacer(Modifier.height(10.dp))
+                        VolumeGraph(controller, mint, Modifier.fillMaxWidth().height(54.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Knob(Param.Tape, controller[Param.Tape], melon, { controller.set(Param.Tape, it) },
+                            Modifier.align(Alignment.CenterHorizontally), diameter = 74.dp)
+                    }
+                    Column(Modifier.width((available - 320.dp).coerceAtLeast(250.dp)).padding(horizontal = 16.dp)) {
+                        GroupTitle(words("Effects", "جلوه‌های صوتی"), orchid)
+                        Spacer(Modifier.height(8.dp))
+                        Fader(controller, Param.Fx, orchid)
+                        Fader(controller, Param.Width, melon)
+                        Fader(controller, Param.Volume, mint)
+                    }
+                    LatencyNote(controller)
+                }
             }
-            Group("Source", GroupHue.source, controller, listOf(first, KnobSpec(Param.Spread), KnobSpec(Param.Sub), KnobSpec(Param.Noise)), 2) {
-                SourceGraph(controller, GroupHue.source, it)
-            }
-            GroupDivider()
-            Group(
-                "Filter", GroupHue.filter, controller,
-                listOf(Param.Cutoff, Param.Resonance, Param.Drive, Param.TouchDepth, Param.FilterEnv, Param.FilterDecay).map { KnobSpec(it) }, 3,
-            ) {
-                FilterGraph(controller, GroupHue.filter, it)
-            }
-            GroupDivider()
-            Group("Envelope", GroupHue.envelope, controller, listOf(Param.Attack, Param.Decay, Param.Sustain, Param.Release).map { KnobSpec(it) }, 2) {
-                EnvelopeGraph(controller, GroupHue.envelope, it)
-            }
-            GroupDivider()
-            Group(
-                "Motion", GroupHue.motion, controller,
-                listOf(Param.Glide, Param.VibratoDepth, Param.VibratoRate, Param.Tremolo, Param.TremoloRate).map { KnobSpec(it) }, 3,
-            ) {
-                MotionGraph(controller, GroupHue.motion, it)
-            }
-            GroupDivider()
-            Group(
-                "Space", GroupHue.space, controller,
-                listOf(Param.Chorus, Param.DelayMix, Param.DelayTime, Param.DelayFeedback, Param.ReverbMix, Param.ReverbSize, Param.Shimmer)
-                    .map { KnobSpec(it) },
-                4,
-            ) {
-                SpaceGraph(controller, GroupHue.space, it)
-            }
-            GroupDivider()
-            Group("Output", GroupHue.output, controller, listOf(KnobSpec(Param.Volume), KnobSpec(Param.Tape)), 1) {
-                VolumeGraph(controller, GroupHue.output, it)
-            }
-            LatencyNote(controller)
         }
     }
 }
 
-/** Every preset, filed by category, with the current one kept in view. */
+private fun specs(vararg params: Param) = params.map { KnobSpec(it) }
+
 @Composable
-private fun PresetLibrary(controller: SynthController, onClose: () -> Unit) {
-    // Category names sit inline, ahead of their sounds.
-    val library = remember {
-        buildList {
-            for (category in Category.entries) {
-                add(category)
-                Presets.all.forEachIndexed { i, p -> if (p.category == category) add(i) }
+private fun Library(controller: SynthController) {
+    var category by rememberSaveable { mutableStateOf(controller.preset.category) }
+    LaunchedEffect(controller.presetIndex) { category = controller.preset.category }
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Category.entries.forEach { c ->
+                Chip(c.title, selected = category == c, accent = mint, onClick = { category = c })
             }
         }
-    }
-    val itemOf = { preset: Int -> library.indexOf(preset) }
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = (itemOf(controller.presetIndex) - 1).coerceAtLeast(0))
-    LaunchedEffect(controller.presetIndex) {
-        val target = itemOf(controller.presetIndex)
-        val visible = state.layoutInfo.visibleItemsInfo
-        val shown = visible.firstOrNull { it.index == target }
-        val viewport = state.layoutInfo.viewportEndOffset
-        if (shown == null || shown.offset < 0 || shown.offset + shown.size > viewport) {
-            state.animateScrollToItem((target - 1).coerceAtLeast(0))
+        val sounds = remember(category) { Presets.all.indices.filter { Presets.all[it].category == category }.chunked(2) }
+        val list = rememberLazyListState()
+        LaunchedEffect(category, controller.presetIndex) {
+            val i = sounds.indexOfFirst { controller.presetIndex in it }
+            if (i < 0) list.scrollToItem(0)
+            else if (list.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 &&
+                    it.offset + it.size <= list.layoutInfo.viewportEndOffset }) list.scrollToItem(i)
         }
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LazyRow(
-            state = state,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(library.size, key = { library[it].toString() }) { i ->
-                when (val item = library[i]) {
-                    is Category -> CategoryLabel(item, first = i == 0)
-                    is Int -> {
-                        val preset = Presets.all[item]
-                        PresetTile(
-                            preset = preset,
-                            selected = item == controller.presetIndex,
-                            edited = item == controller.presetIndex && controller.presetEdited,
-                            onClick = { controller.loadPreset(item) },
-                        )
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val cardWidth = ((maxWidth - 10.dp * (sounds.size - 1)) / sounds.size).coerceIn(165.dp, 300.dp)
+            LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(sounds.size) { index ->
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        sounds[index].forEach { id ->
+                            SoundCard(id, controller, cardWidth)
+                        }
                     }
                 }
             }
         }
-        Spacer(Modifier.width(10.dp))
-        Pill(onClick = onClose, description = "Close sound panel") {
-            Label("Done")
-        }
     }
 }
 
 @Composable
-private fun CategoryLabel(category: Category, first: Boolean) {
-    Row(
-        modifier = Modifier.padding(start = if (first) 0.dp else 14.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!first) {
-            Box(Modifier.padding(end = 14.dp).width(1.dp).height(22.dp).background(PrismColors.Paper.copy(alpha = 0.1f)))
-        }
-        Label(category.label, style = PrismType.caption)
-    }
-}
-
-@Composable
-private fun PresetTile(preset: Preset, selected: Boolean, edited: Boolean, onClick: () -> Unit) {
+private fun SoundCard(id: Int, c: SynthController, width: Dp) {
+    val p = Presets.all[id]
+    val selected = c.presetIndex == id
+    val tint = PitchColors.glow(p.hue)
+    val other = PitchColors.glow(p.hue + 3f)
+    val shape = RoundedCornerShape(18.dp)
     val haptics = LocalHaptics.current
-    val spectrum = remember { PrismColors.spectrumBrush() }
-    val hue = PitchColors.glow(preset.hue)
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f), label = "tileScale")
-    val lit by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "tileLit")
-    val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier = Modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .drawBehind { halo(hue, lit * 0.55f, 14.dp.toPx()) }
-            .height(48.dp)
-            .clip(shape)
-            .background(PrismColors.Paper.copy(alpha = 0.03f + 0.06f * lit))
-            .border(1.dp, hue.copy(alpha = 0.45f * lit), shape)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
-                if (!selected) haptics.tick()
-                onClick()
-            }
-            .semantics { this.selected = selected }
-            .drawBehind {
-                if (lit > 0f) {
-                    val h = 2.dp.toPx()
-                    val w = (size.width - 28.dp.toPx()) * lit
-                    drawRect(spectrum, topLeft = Offset((size.width - w) / 2f, size.height - h - 3.dp.toPx()), size = Size(w, h))
-                }
-            }
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
+        Modifier.size(width, 101.dp).clip(shape)
+            .background(Brush.linearGradient(listOf(tint.copy(.27f), PrismColors.Ink, other.copy(.32f))))
+            .border(if (selected) 2.dp else 1.dp, tint.copy(if (selected) 1f else .23f), shape)
+            .clickable(role = Role.RadioButton) { haptics.confirm(); c.loadPreset(id) }
+            .semantics { this.selected = selected },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EngineGlyph(preset.engine, hue.copy(alpha = 0.55f + 0.45f * lit), Modifier.size(width = 20.dp, height = 16.dp), strokeWidth = 1.4.dp)
-            Label(
-                preset.name,
-                style = PrismType.presetName.copy(fontSize = PrismType.presetName.fontSize * 0.86f),
-                color = if (selected) PrismColors.Paper else PrismColors.Mist,
-            )
-            if (edited) Dot(PrismColors.Paper.copy(alpha = 0.7f))
+        Canvas(Modifier.fillMaxWidth().height(51.dp)) {
+            val wave = Path()
+            val ink = Brush.horizontalGradient(listOf(tint, other))
+            for (j in 0..13) {
+                wave.reset()
+                for (i in 0..80) {
+                    val x = i / 80f
+                    val y = .54f + .19f * sin(8f * x + id + j * .14f) +
+                        .16f * sin((12 + id % 7) * x + j * .08f) + .016f * (j - 6)
+                    if (i == 0) wave.moveTo(0f, y * size.height) else wave.lineTo(x * size.width, y * size.height)
+                }
+                drawPath(wave, ink, alpha = .35f + j * .04f, style = Stroke(.72.dp.toPx()))
+            }
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 9.dp)) {
+            Label(p.title, style = PrismType.presetName.copy(fontSize = 12.sp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                EngineGlyph(p.engine, tint, Modifier.size(18.dp, 13.dp))
+                Label(p.engine.title, style = PrismType.caption, color = tint)
+                if (selected) GlowDot(tint, size = 6.dp)
+            }
         }
     }
 }
@@ -339,7 +340,7 @@ private fun PresetTile(preset: Preset, selected: Boolean, edited: Boolean, onCli
 private fun EngineGroup(controller: SynthController) {
     val accent = GroupHue.engine
     Column(modifier = Modifier.padding(horizontal = 8.dp)) {
-        GroupTitle("Engine", accent)
+        GroupTitle(words("Engine", "ساز"), accent)
         Spacer(Modifier.height(8.dp))
         Engine.entries.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -353,7 +354,7 @@ private fun EngineGroup(controller: SynthController) {
         }
         Spacer(Modifier.height(2.dp))
         Label(
-            controller.source.blurb,
+            controller.source.description,
             style = PrismType.caption,
             modifier = Modifier.width(EngineTileWidth * 3 + 12.dp),
             maxLines = 2,
@@ -385,14 +386,14 @@ private fun EngineTile(engine: Engine, selected: Boolean, accent: Color, onClick
             }
             .semantics {
                 this.selected = selected
-                contentDescription = "${engine.label} engine: ${engine.blurb}"
+                contentDescription = engine.title + " · " + engine.description
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         EngineGlyph(engine, if (selected) ink else accent, Modifier.size(width = 30.dp, height = 22.dp))
         Spacer(Modifier.height(5.dp))
-        Label(engine.label, style = PrismType.caption, color = if (selected) ink else PrismColors.Paper)
+        Label(engine.title, style = PrismType.caption, color = if (selected) ink else PrismColors.Paper)
     }
 }
 
@@ -438,6 +439,7 @@ private fun Group(
                             value = controller[spec.param],
                             accent = accent,
                             onChange = { controller.set(spec.param, it) },
+                            diameter = 51.dp,
                             label = spec.label,
                             format = spec.format,
                             detents = spec.detents,
@@ -475,13 +477,13 @@ private fun LatencyNote(controller: SynthController) {
             .padding(start = 4.dp, top = 30.dp),
     ) {
         if (latency > 0) {
-            Label("${latency.toInt()} ms", style = PrismType.value)
-            Label("output latency", style = PrismType.label)
+            Label(reading("${latency.toInt()} ms"), style = PrismType.value, maxLines = 2)
+            Label(words("Output latency", "درنگ خروجی"), style = PrismType.label)
         }
         if (rate > 0) {
             Spacer(Modifier.height(10.dp))
-            Label("${rate / 1000f} kHz".replace(".0 ", " "), style = PrismType.value)
-            Label("sample rate", style = PrismType.label)
+            Label(reading("${rate / 1000f} kHz".replace(".0 ", " ")), style = PrismType.value, maxLines = 2)
+            Label(words("Sample rate", "نرخ نمونه‌برداری"), style = PrismType.label)
         }
     }
 }

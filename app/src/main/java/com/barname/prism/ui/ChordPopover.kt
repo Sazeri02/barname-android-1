@@ -3,6 +3,7 @@ package com.barname.prism.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,12 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.barname.prism.model.ChordMode
-import com.barname.prism.model.ChordNames
-import com.barname.prism.model.Notes
-import com.barname.prism.model.PitchColors
-import com.barname.prism.model.Strum
-import com.barname.prism.model.SynthController
+import com.barname.prism.model.*
 import com.barname.prism.ui.play.PlayLayout
 import com.barname.prism.ui.theme.PrismColors
 import com.barname.prism.ui.theme.PrismType
@@ -86,9 +82,9 @@ fun ChordPopover(controller: SynthController, anchor: Rect, onClose: () -> Unit)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
-            Label("Chords", style = PrismType.presetName.copy(fontSize = PrismType.presetName.fontSize * 1.1f))
+            Label(words("Chords", "هم‌صدایی"), style = PrismType.presetName.copy(fontSize = PrismType.presetName.fontSize * 1.1f))
             Label(
-                "One finger plays a chord from the key. Slide to walk its harmony.",
+                words("One finger plays a chord from the key. Slide to walk its harmony.", "با یک انگشت چند صدا بنوازید و با لغزاندن آن هم‌صدایی را تغییر دهید."),
                 style = PrismType.caption,
                 maxLines = 2,
                 modifier = Modifier.padding(top = 4.dp),
@@ -98,7 +94,7 @@ fun ChordPopover(controller: SynthController, anchor: Rect, onClose: () -> Unit)
                 ChordMode.entries.forEach { mode ->
                     val selected = controller.chordMode == mode
                     Chip(
-                        text = mode.label,
+                        text = mode.title(),
                         selected = selected,
                         onClick = { controller.chordMode = mode },
                         accent = rootColor,
@@ -113,21 +109,21 @@ fun ChordPopover(controller: SynthController, anchor: Rect, onClose: () -> Unit)
             Spacer(Modifier.height(16.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.alpha(if (controller.chordMode.isChord) 1f else 0.45f)) {
-                    SectionLabel("Strum")
+                    SectionLabel(words("Strum", "نحوهٔ نواختن"))
                     Segmented(
                         options = Strum.entries.toList(),
                         selected = controller.strum,
-                        label = { it.label },
+                        label = { it.title },
                         onSelect = { controller.strum = it },
                         accent = rootColor,
                     )
                 }
                 Column {
-                    SectionLabel("Pitch")
+                    SectionLabel(words("Pitch", "زیر و بمی"))
                     Segmented(
                         options = listOf(false, true),
                         selected = controller.fretless,
-                        label = { if (it) "Slide freely" else "Snap to notes" },
+                        label = { if (it) words("Slide freely", "لغزش آزاد") else words("Snap to notes", "پرده‌دار") },
                         onSelect = { controller.fretless = it },
                         accent = rootColor,
                     )
@@ -147,7 +143,7 @@ private fun ChordPreview(controller: SynthController) {
         val layout = PlayLayout(1f, 1f, notes)
         List(count) { lane ->
             val intervals = controller.chordMode.intervals(lane, layout.steps.size) { layout.degreeNote(it) }
-            notes[lane] to ChordNames.name(notes[lane], intervals)
+            notes[lane] to harmony(ChordNames.name(notes[lane], intervals))
         }
     }
     Row(
@@ -155,8 +151,9 @@ private fun ChordPreview(controller: SynthController) {
             .clip(RoundedCornerShape(14.dp))
             .background(PrismColors.InkDeep.copy(alpha = 0.55f))
             .semantics(mergeDescendants = true) {
-                contentDescription = "Chords in this key: " + names.joinToString(", ") { it.second }
+                contentDescription = words("Chords in this key: ", "هم‌صدایی‌های این گام ") + names.joinToString(words(", ", "، ")) { it.second }
             }
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

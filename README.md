@@ -1,189 +1,99 @@
-# Prism
+# Prism · منشور
 
-A touch synthesizer for Android. The screen is the instrument: each lane is a
-note of the chosen scale, every finger is its own voice (or a whole chord), and
-the sound you make is drawn across the screen as a beam of light under a night
-sky.
+Play a scale, bend a note, or voice a whole chord with one finger. The colored keys show the notes in your scale. A ribbon drawn from the live waveform moves as you play.
 
-![Dm9 and G9 played with one finger each: every chord note glows in its own lane, tied back to the finger that plays it](docs/screenshots/jazz-chords.png)
+**[Download Prism in English](https://github.com/Sazeri02/barname-android-1/raw/refs/heads/main/release/Prism.apk)** · **[دریافت منشور به زبان فارسی](https://github.com/Sazeri02/barname-android-1/raw/refs/heads/main/release/Prism-fa.apk)** · [Listen to the six new sounds](https://github.com/Sazeri02/barname-android-1/raw/refs/heads/main/docs/audio/nocturne.mp3)
 
-Each octave goes once around the colour wheel, starting with C at red, so a note
-keeps its colour in every octave and the root of the key is always easy to find.
+![Four fingers playing Horizon with the live waveform and four performance sliders](docs/screenshots/chord.png)
 
-## Playing
+## Two editions
 
-- **Touch a lane** to play its note. Every finger is its own voice; the lane
-  flashes as it is struck and the note's name blooms above your finger in its
-  colour. Fingers that sound together are joined by fine lines, like stars in a
-  constellation.
-- **Height sets the tone.** The higher your finger, the brighter the sound.
-  Slide up and down while holding a note to open and close the filter.
-- **Chords.** The chords button turns one finger into a chord built from the
-  key: triads, sevenths, jazz ninth voicings, stacked fourths or bare power
-  chords. Each chord note lights its own lane and hangs off your finger like a
-  satellite, and the chord's name (Cmaj9, Dm7, G9…) blooms above it. Slide
-  sideways in Snap mode and the chord re-voices for each step of the scale, so a
-  single finger walks the key's harmony. Strum spreads the notes out, from
-  quick to a slow harp roll.
-- **Snap or Free.** In Snap mode a finger sliding sideways jumps from note to
-  note in the scale, with a light tick each time. In Free mode the first touch
-  lands in tune and sliding bends smoothly between notes, like a fretless
-  string.
-- **Hold** keeps your notes sounding after you lift your fingers, marked by
-  dashed rings. The next chord you play replaces them; turn Hold off to let them
-  go.
-- **Swipe the sound's name** sideways to step through the library; tap it to
-  open the sound panel. Its glyph shows which engine makes the sound.
-- **The minus and plus buttons** shift the range by an octave. The button shows
-  the lowest note on screen.
-- **The key button** opens the key and scale picker. Keys sit around the circle
-  of fifths: tap one, or drag round the ring to scrub through them. The current
-  scale is drawn as a shape joining its notes, so you can see at a glance how a
-  pentatonic differs from a mode. There are 12 scales from major to hirajoshi,
-  three lane widths, and haptics on or off.
-- **Sound** opens the sound panel: the whole library filed under Cinematic, Jazz
-  and Synth, a choice of six engines, and every knob with a live drawing of what
-  its group does. Drag a knob up or down to turn it; the value floats above your
-  finger and small haptic ticks mark the travel. Double-tap a knob to reset it.
-  Swipe the library down to put the panel away.
+The standard edition uses English on every device. The Persian edition has a right-to-left interface, Persian numbers, note and chord names, effect descriptions and accessibility labels. Both keep pitch ascending from left to right. Install them side by side on Android 8.0 or later. Each edition keeps its own settings.
 
-The first launch opens with a beam of white light crossing the dark sky and
-splitting into the lanes. With animations turned off in Android's settings the
-sky stays still and the intro is skipped.
+<div dir="rtl" lang="fa">
 
-Your sound, key, scale, range, chords, strum, Snap or Free, lane width and
-haptics setting are saved when you leave the app.
+### منشور
+
+برای نواختن، یکی از پرده‌های رنگی را لمس کنید. انگشتتان را به بالا بکشید تا صدا روشن‌تر شود. برای تغییر زیر و بمی، انگشتتان را به چپ یا راست بلغزانید. با لمس نام صدا، مجموعهٔ سازها باز می‌شود. برای تغییر هم‌زمان پژواک و طنین، «صدا» و سپس «فضا» را برگزینید. در بخش میانی، انگشتتان را برای پژواک بیشتر به چپ و برای طنین بیشتر به بالا بکشید.
+
+</div>
+
+![نمای فارسی ساز و هم‌صدایی‌ها](docs/screenshots/fa/jazz-chords.png)
+
+The APKs use the project's debug signing configuration for direct installation. A build signed with a different key cannot update an existing installation. Uninstalling removes that edition's saved settings.
+
+## Play
+
+- **Touch and slide.** Use the stepped or curved pitch button to switch between Snap and Free. Free starts in tune and bends continuously. Snap follows the scale. The plus and minus buttons shift the range an octave at a time.
+- **Build chords.** Tap the notes icon for triads, sevenths, ninths, stacked fourths and power chords. Pick a strum speed to roll the notes. Hold keeps them sounding until your next fresh touch or until you turn it off.
+- **Choose a key.** Drag around the circle of fifths. Pick one of 12 scales, adjust lane width or turn off haptics.
+- **Shape sound while playing.** Touch or drag the four faders under the keys. They adjust cutoff, echo, reverb and volume independently. You can keep notes sounding with other fingers.
+- **Find a sound.** Swipe the preset name for the next or previous sound, or tap it to browse the 30 presets. Loading a preset keeps the master volume. A dot marks edits.
 
 | Chords | Key and scale |
 | --- | --- |
-| ![Chord popover listing the chords of F major](docs/screenshots/chords.png) | ![Key wheel on the circle of fifths with the major scale drawn as a shape](docs/screenshots/key-and-scale.png) |
+| ![Chord selection and strum speeds](docs/screenshots/chords.png) | ![Key wheel and scale selector](docs/screenshots/key-and-scale.png) |
+| ![هم‌صدایی‌ها](docs/screenshots/fa/chords.png) | ![پایه و گام](docs/screenshots/fa/key-and-scale.png) |
 
-| Sound panel | Free mode with Hold |
+## Studio
+
+The keys stay playable above the editor. Drag a dial vertically to change it. Move your finger farther to the side while dragging for finer adjustments. Double-tap a dial for its default, or tap **Reset** to restore the loaded preset. Swipe down on the tabs to close.
+
+| Page | Controls |
 | --- | --- |
-| ![Sound panel with the mallet engine selected](docs/screenshots/sound-panel.png) | ![Free mode with three held notes between lanes](docs/screenshots/free-and-hold.png) |
+| Sounds | Browse Cinematic, Jazz, Synth and Nocturne. Tap a card to load its settings. |
+| Voice | Choose an engine, shape the source, tune the filter and set attack, decay, sustain and release. Scroll sideways on smaller screens. |
+| Motion | Adjust glide, vibrato, rotor speed, tremolo depth, chorus and drift rate. |
+| Space | Drag across the pad to mix in echo and up for reverb. Set repeat time, feedback, echo tone, hall size, air and shimmer separately. |
+| Master | Set tape color, effects blend, stereo width and output volume. At full blend, zero width gives mono. |
 
-| Opening sweep | Tablet |
+![Two-axis echo and reverb control](docs/screenshots/space.png)
+
+| Sound library | Voice editor |
 | --- | --- |
-| ![The opening beam of light crossing the surface and lighting the lanes](docs/screenshots/intro.png) | ![Tablet layout with the organ engine in the sound panel](docs/screenshots/tablet.png) |
+| ![Nocturne presets](docs/screenshots/library.png) | ![Mallet controls](docs/screenshots/sound-panel.png) |
+| ![مجموعهٔ شبانه](docs/screenshots/fa/library.png) | ![تنظیم ساز](docs/screenshots/fa/sound-panel.png) |
 
-### Sounds
+[English screenshot gallery](docs/screenshots/) · [نگارخانهٔ فارسی](docs/screenshots/fa/)
 
-Six engines make the sound, each with a Color knob that means something
-different for it:
+## Sound
 
-| Engine | How it works | Color |
+[Nocturne audio preview](docs/audio/nocturne.mp3) plays the same phrase through the native engine with each new preset in the order below. The preview runs for about 29 seconds.
+
+| Preset | Engine | Tone |
 | --- | --- | --- |
-| Analog | Five detuned oscillators morphing from sine to square | Shape |
-| Keys | Two-operator FM electric piano with a bell-like tine | Bark of the attack |
-| Pluck | Karplus-Strong plucked string | Brightness |
-| Organ | Nine additive drawbars with percussion and key click | Flute, jazz, gospel, bright and full registrations |
-| Mallet | Four tuned modes struck like a bar | Marimba, vibraphone, bell |
-| Choir | Unison voices through three vowel formants | Oo, oh, ah, eh, ee |
+| Silk tide | Analog | Five oscillators, slowly drifting chorus and a soft attack |
+| Amber felt | Keys | Electric piano with a rounded attack and gentle tremolo |
+| Silver rain | Pluck | A struck string with a clear fundamental and darkening repeats |
+| Lanterns | Organ | Drawbars, percussion and a slow rotary speaker |
+| Porcelain | Mallet | Four resonating modes spread across the stereo field |
+| Night garden | Choir | Vowel formants, octave shimmer and a long release |
 
-24 starting points, all editable:
+Prism runs 24 voices in C++ through Oboe. The audio callback uses preallocated buffers and atomic control values. Each voice has its own pitch, touch brightness, amplitude and filter envelopes. The stereo chain includes rotary modulation, chorus, ping-pong delay, an eight-line reverb, tape and a peak limiter. The reverb keeps low bass dry, separates early reflections from the tail and uses balanced stereo taps. Mix and width changes are smoothed per sample.
 
-- **Cinematic:** Horizon, Starlight bells, Titan brass, Ether choir, Glass harp,
-  Cathedral, Deep pulse.
-- **Jazz:** Suitcase keys, Smoky vibes, Club organ, Hollow-body, Muted horn,
-  Lo-fi keys, Velvet voices, Upright bass, Rosewood marimba.
-- **Synth:** Glass choir, Neon lead, Velvet pad, Night bass, Rain pluck, Aurora,
-  Hollow square, Moon sine.
+## Build and test
 
-Switching sounds keeps your volume.
+Use JDK 17, Android SDK 36, NDK 28.2.13676358 and CMake 3.22.1.
 
-## Install
-
-Download `release/Prism.apk` from this repository and open it on an Android 8.0
-(API 26) or newer device. You will need to allow installing apps from your
-browser or file manager. The APK is signed with a debug key, so remove it before
-installing a build signed with a different key.
-
-## Building
-
-Requirements: JDK 17, and the Android SDK with platform 36, NDK 28.2.13676358
-and CMake 3.22.1.
-
-```bash
-./gradlew assembleDebug
-```
-
-```bash
-./gradlew installDebug
-```
-
-`./gradlew assembleRelease` builds a minified APK at
-`app/build/outputs/apk/release/app-release.apk`.
-
-## How it works
-
-The sound is made in C++ and played through [Oboe](https://github.com/google/oboe)
-on a low-latency exclusive stream. The audio callback never allocates or locks.
-The interface talks to it through atomics: one per parameter, 24 voice slots
-(each finger takes one per chord note, with a start delay for strumming and a
-gain so chords sit at the level of a single note), and a ring buffer that
-carries the output back for the beam.
-
-Every voice runs one of the six engines into a common path: a sub oscillator
-and noise, a drive stage, and a 4-pole state-variable low-pass filter with its
-own envelope. Notes glide in pitch, pick up vibrato after a short delay, and are
-panned by pitch. The mix runs through a tremolo that turns into a rotary
-speaker (loudness and Doppler pitch wobble, with a rotor that speeds up and
-slows down), chorus, ping-pong echo, an 8-line feedback-delay-network reverb
-with shimmer (an octave-up shifter in its feedback path), tape (saturation,
-high-frequency roll-off, and wow and flutter on the voices' pitch) and a
-limiter.
-
-The interface is Jetpack Compose with no Material components. The play surface
-is one `Canvas`: the star field and the glow of the sky above sounding notes,
-lane washes, strike flashes, the beam (the output waveform, triggered on the
-lowest note so it stands still), chord satellites and constellations, and
-touches drawn with additive light. It reads every historical touch sample and
-asks for unbuffered input, so fast slides stay smooth. When nothing is playing
-it redraws at a low rate for the twinkle, or not at all with animations off.
-
-```
-app/src/main/cpp/            audio engine
-  dsp/Voice.h                engines, filter, envelopes
-  dsp/Effects.h              tremolo, chorus, echo, reverb, shimmer, tape, limiter
-  dsp/Synth.cpp              voice slots, parameters, scope buffer
-  AudioEngine.cpp            Oboe stream
-  jni_bridge.cpp
-app/src/main/java/com/barname/prism/
-  audio/                     Kotlin side of the engine
-  model/                     parameters, engines, chords, scales, sounds, note colours
-  ui/play/                   play surface, touch handling, light, beam
-  ui/panel/                  knobs, graphs, sound panel
-  ui/                        top bar, chord popover, key wheel, glyphs, app layout
-```
-
-## Tests
-
-Unit tests cover touch handling (slot allocation, voice stealing, Hold, Snap
-and Free bends, chord voicing and naming, strumming, re-voicing chords as they
-slide), parameter mapping, engines, presets, scales and colours. Screenshot
-tests render the app with Robolectric and Roborazzi.
-
-```bash
+```sh
 ./gradlew testDebugUnitTest
+./gradlew assembleDebug assembleRelease
+./gradlew installStandardDebug
+./gradlew installPersianDebug
 ```
 
-To re-render the images in `docs/screenshots`:
+Release APKs are under `app/build/outputs/apk/{standard,persian}/release/`. Run `./gradlew testDebugUnitTest -Pscreenshots` to record both galleries. Robolectric and Roborazzi capture the Compose UI using a silent preview synthesizer. The screenshot tests also check the language of visible and accessible text.
 
-```bash
-./gradlew testDebugUnitTest -Pscreenshots
+Run the native audio test on a host with a C++17 compiler.
+
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -I app/src/main/cpp \
+  app/src/main/cpp/dsp/Synth.cpp app/src/test/cpp/synth_render_test.cpp -o synth_test
+./synth_test out.wav
 ```
 
-The DSP core also builds on its own, without Android. This test plays a short
-scripted performance through every engine and effect, writes it to a WAV file,
-and fails on NaNs, clipping, silence, an engine that makes no sound, or a note
-out of tune:
+It checks tuning, short taps, chords and output levels, then sweeps effect parameters and checks mono output at 44.1, 48 and 96 kHz.
 
-```bash
-g++ -std=c++17 -O2 -I app/src/main/cpp app/src/main/cpp/dsp/Synth.cpp app/src/test/cpp/synth_render_test.cpp -o synth_test && ./synth_test out.wav
-```
+## Fonts
 
-## Credits
-
-Typefaces: [Unbounded](https://github.com/googlefonts/unbounded) and
-[Barlow Semi Condensed](https://github.com/jpt/barlow), both under the SIL Open
-Font License. The licence texts are in `licenses/`.
+[Unbounded](https://github.com/googlefonts/unbounded), [Barlow Semi Condensed](https://github.com/jpt/barlow) and [Vazirmatn](https://github.com/rastikerdar/vazirmatn) are distributed under the SIL Open Font License. See [licenses](licenses/).

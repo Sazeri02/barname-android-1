@@ -11,20 +11,25 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -37,7 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -54,14 +60,12 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.barname.prism.model.Notes
-import com.barname.prism.model.PitchColors
-import com.barname.prism.model.Presets
-import com.barname.prism.model.SynthController
+import androidx.compose.ui.unit.sp
+import com.barname.prism.model.*
 import com.barname.prism.ui.theme.PrismColors
 import com.barname.prism.ui.theme.PrismType
-import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 @Composable
 fun TopBar(
@@ -69,76 +73,61 @@ fun TopBar(
     panelOpen: Boolean,
     chordsOpen: Boolean,
     onTogglePanel: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenScale: () -> Unit,
     onOpenChords: (anchor: Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        // Shed the least essential pieces first as the bar narrows. The preset
-        // name is last in line: it shrinks into the space that is left.
-        val width = maxWidth
-        val wide = width >= 1040.dp
-        val roomy = width >= 860.dp
-        val gap = if (roomy) 8.dp else 6.dp
-        val rootColor = PitchColors.lane(controller.root.toFloat())
+        val roomy = maxWidth >= 810.dp
+        val wide = maxWidth >= 1050.dp
+        val width = maxOf(610.dp, maxWidth)
+        val chordAnchor = remember { AnchorHolder() }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = if (roomy) 14.dp else 10.dp, vertical = 10.dp),
+            Modifier.horizontalScroll(rememberScrollState()).width(width)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(gap),
+            horizontalArrangement = Arrangement.spacedBy(if (roomy) 9.dp else 6.dp),
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 8.dp),
-            ) {
-                PrismMark(showWord = width >= 1200.dp)
-                PresetSwitcher(controller, showArrows = wide, onOpen = onTogglePanel)
+            if (width >= 670.dp) PrismMark(showWord = roomy)
+            Box(Modifier.weight(1f)) {
+                PresetSwitcher(controller, showArrows = wide, onOpen = onOpenLibrary)
             }
-            val chordAnchor = remember { AnchorHolder() }
+            ScaleButton(controller, onOpenScale, short = !wide)
             Pill(
                 onClick = { onOpenChords(chordAnchor.rect) },
                 selected = controller.chordMode.isChord || chordsOpen,
-                accent = rootColor,
-                description = "Chords and strum",
-                horizontalPadding = if (roomy) 16.dp else 0.dp,
+                accent = Color(0xFF8CECD5),
+                description = words("Chords and strum", "هم‌صدایی و شیوهٔ نواختن"),
+                horizontalPadding = if (roomy) 12.dp else 0.dp,
                 modifier = Modifier.onGloballyPositioned { chordAnchor.rect = it.boundsInRoot() },
             ) {
                 ChordGlyph(controller.chordMode, LocalTint.current, Modifier.size(22.dp))
-                if (roomy) Label(controller.chordMode.short)
+                if (roomy) Label(controller.chordMode.title(true))
             }
-            ScaleButton(controller, onOpenScale, short = !wide)
             RangeStepper(controller)
-            if (wide) {
-                Segmented(
-                    options = listOf(false, true),
-                    selected = controller.fretless,
-                    label = { if (it) "Free" else "Snap" },
-                    onSelect = { controller.fretless = it },
-                )
-            } else if (roomy) {
-                Pill(onClick = { controller.fretless = !controller.fretless }, description = "Pitch: snap to notes or slide freely") {
+            if (width >= 715.dp) {
+                Pill(onClick = { controller.fretless = !controller.fretless },
+                    selected = controller.fretless, accent = Color(0xFF7CDEFF),
+                    horizontalPadding = if (wide) 14.dp else 0.dp,
+                    description = words("Toggle free pitch", "تغییر لغزش آزاد")) {
                     PitchModeGlyph(controller.fretless)
-                    Label(if (controller.fretless) "Free" else "Snap")
+                    if (wide) Label(if (controller.fretless) words("Free", "آزاد") else words("Snap", "پرده‌دار"))
                 }
             }
             Pill(
                 onClick = { controller.hold = !controller.hold },
-                selected = controller.hold,
-                accent = rootColor,
-                description = "Hold notes",
-            ) {
-                Label("Hold")
-            }
+                selected = controller.hold, accent = Color(0xFFFFBC72),
+                description = words("Hold notes", "نگه داشتن صداها"), horizontalPadding = 13.dp,
+            ) { Label(words("Hold", "نگه‌دار")) }
             Pill(
                 onClick = onTogglePanel,
-                selected = panelOpen,
-                horizontalPadding = if (wide) 16.dp else 0.dp,
-                description = "Sound panel",
+                selected = true, accent = if (panelOpen) PrismColors.Paper else Color(0xFFC0A7FF),
+                horizontalPadding = if (roomy) 14.dp else 0.dp,
+                description = words("Sound panel", "تنظیم صدا"),
             ) {
                 SliderGlyph(selected = panelOpen)
-                if (wide) Label("Sound")
+                if (roomy) Label(if (panelOpen) words("Done", "بستن") else words("Studio", "صدا"))
             }
         }
     }
@@ -149,39 +138,31 @@ private class AnchorHolder {
     var rect: Rect = Rect.Zero
 }
 
-/** A white beam entering a prism and leaving as a fan of the spectrum. */
 @Composable
 fun PrismMark(showWord: Boolean, modifier: Modifier = Modifier) {
-    Row(modifier.semantics(mergeDescendants = true) { contentDescription = "Prism" }, verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(width = 34.dp, height = 28.dp)) {
-            val s = size.height
-            val apex = Offset(size.width * 0.42f, s * 0.08f)
-            val left = Offset(size.width * 0.12f, s * 0.92f)
-            val right = Offset(size.width * 0.72f, s * 0.92f)
-            val tri = Path().apply {
-                moveTo(apex.x, apex.y); lineTo(right.x, right.y); lineTo(left.x, left.y); close()
+    Row(modifier.padding(end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(33.dp)) {
+            val w = size.width
+            fun facet(x: Float, y: Float, end: Float, a: Color, b: Color) {
+                val path = Path().apply {
+                    moveTo(w * .5f, w * .04f)
+                    lineTo(w * x, w * y)
+                    lineTo(w * end, w * .89f)
+                    close()
+                }
+                drawPath(path, Brush.verticalGradient(listOf(a, b)))
             }
-            val hit = Offset((apex.x + left.x) / 2f, (apex.y + left.y) / 2f)
-            drawLine(PrismColors.Paper, Offset(0f, hit.y + s * 0.12f), hit, 1.6.dp.toPx(), StrokeCap.Round)
-            val exit = Offset((apex.x + right.x) / 2f + 1f, (apex.y + right.y) / 2f)
-            for (i in 0 until 6) {
-                val c = PitchColors.glow(i * 2f)
-                val end = Offset(size.width, exit.y - s * 0.22f + i * s * 0.11f)
-                drawLine(c, exit, end, 1.5.dp.toPx(), StrokeCap.Round, blendMode = BlendMode.Plus)
-            }
-            drawPath(tri, PrismColors.Paper.copy(alpha = 0.10f))
-            drawPath(tri, PrismColors.Paper, style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+            facet(0f, .89f, .37f, Color.White, Color(0xFF43F1FF))
+            facet(.29f, .89f, .72f, Color(0xFFF0DEFF), Color(0xFF856BFF))
+            facet(.62f, .89f, 1f, Color.White, Color(0xFFFF62A9))
         }
-        if (showWord) {
-            Spacer(Modifier.size(8.dp))
-            Label("Prism", style = PrismType.wordmark, color = PrismColors.Paper)
-        }
+        if (showWord) Label(words("Prism", "منشور"), Modifier.padding(start = 7.dp), PrismType.wordmark)
     }
 }
 
 /**
  * The current sound. Swipe it sideways to step through the library, tap it to
- * open the sound panel. Its glyph shows the engine, tinted with the sound's colour.
+ * open the library. Its glyph shows the engine, tinted with the sound's colour.
  */
 @Composable
 private fun PresetSwitcher(controller: SynthController, showArrows: Boolean, onOpen: () -> Unit) {
@@ -200,24 +181,25 @@ private fun PresetSwitcher(controller: SynthController, showArrows: Boolean, onO
     Row(
         modifier = Modifier
             .height(48.dp)
+            .fillMaxWidth()
             .glass()
             .semantics {
                 customActions = listOf(
-                    CustomAccessibilityAction("Next sound") { step(1); true },
-                    CustomAccessibilityAction("Previous sound") { step(-1); true },
+                    CustomAccessibilityAction(words("Next sound", "صدای بعدی")) { step(1); true },
+                    CustomAccessibilityAction(words("Previous sound", "صدای پیشین")) { step(-1); true },
                 )
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showArrows) RoundIcon("Previous sound", onClick = { step(-1) }) { Chevron(left = true) }
+        if (showArrows) RoundIcon(words("Previous sound", "صدای پیشین"), onClick = { step(-1) }) { Chevron(left = !persian) }
         Row(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
                 .height(48.dp)
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            val dx = drag.value
+                            val dx = drag.value * if (persian) -1f else 1f
                             when {
                                 dx < -threshold -> step(1)
                                 dx > threshold -> step(-1)
@@ -234,23 +216,23 @@ private fun PresetSwitcher(controller: SynthController, showArrows: Boolean, onO
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     role = Role.Button,
-                    onClickLabel = "Open sound panel",
+                    onClickLabel = words("Open sound panel", "گشودن مجموعهٔ صداها"),
                     onClick = onOpen,
                 )
-                .padding(start = if (showArrows) 2.dp else 16.dp, end = if (showArrows) 2.dp else 16.dp),
+                .padding(start = if (showArrows) 2.dp else 10.dp, end = if (showArrows) 2.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AnimatedContent(
                 targetState = controller.presetIndex,
                 transitionSpec = {
-                    val d = direction
+                    val d = if (persian) -direction else direction
                     (slideInHorizontally(tween(260)) { d * it / 2 } + fadeIn(tween(200)))
                         .togetherWith(slideOutHorizontally(tween(220)) { -d * it / 2 } + fadeOut(tween(160)))
                         .using(SizeTransform(clip = true))
                 },
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .graphicsLayer {
                         // Follow the finger a little, so the swipe feels attached.
                         translationX = drag.value * 0.35f
@@ -260,24 +242,32 @@ private fun PresetSwitcher(controller: SynthController, showArrows: Boolean, onO
             ) { index ->
                 val preset = Presets.all[index]
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    EngineGlyph(preset.engine, PitchColors.glow(preset.hue), Modifier.size(width = 22.dp, height = 18.dp))
-                    Label(preset.name, style = PrismType.presetName, modifier = Modifier.widthIn(max = 168.dp))
+                    val tint = PitchColors.glow(preset.hue)
+                    Box(Modifier.size(32.dp).background(tint.copy(alpha = .16f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        EngineGlyph(preset.engine, tint, Modifier.size(21.dp, 17.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Label(preset.title, style = PrismType.presetName.copy(fontSize = 12.sp))
+                        Label(preset.category.title, style = PrismType.caption, color = tint)
+                    }
                 }
             }
             if (controller.presetEdited) Dot(PrismColors.Mist)
+            if (!showArrows) Box(Modifier.graphicsLayer { rotationZ = 90f }) { Chevron(left = false) }
         }
-        if (showArrows) RoundIcon("Next sound", onClick = { step(1) }) { Chevron(left = false) }
+        if (showArrows) RoundIcon(words("Next sound", "صدای بعدی"), onClick = { step(1) }) { Chevron(left = persian) }
     }
 }
 
 @Composable
 private fun ScaleButton(controller: SynthController, onClick: () -> Unit, short: Boolean) {
     val rootColor = PitchColors.lane(controller.root.toFloat())
-    val scale = controller.scale
-    val scaleName = (if (short) scale.shortName else scale.name).lowercase()
-    Pill(onClick = onClick, accent = rootColor, description = "Key and scale", horizontalPadding = 15.dp) {
+    val scaleName = controller.scale.title(short)
+    Pill(onClick = onClick, accent = rootColor, description = words("Key and scale", "پایه و گام"), horizontalPadding = 11.dp) {
         GlowDot(rootColor, size = 9.dp)
-        Label("${Notes.name(controller.root)} $scaleName", modifier = Modifier.widthIn(max = 180.dp))
+        Label("${pitch(controller.root)} $scaleName",
+            style = PrismType.control.copy(fontSize = if (short && persian) 13.sp else 15.sp),
+            modifier = Modifier.widthIn(max = if (short) 120.dp else 188.dp))
     }
 }
 
@@ -288,14 +278,14 @@ private fun RangeStepper(controller: SynthController) {
         modifier = Modifier.height(48.dp).glass(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundIcon("Octave down", enabled = controller.octave > SynthController.MIN_OCTAVE, onClick = { controller.shiftOctave(-1) }) {
+        RoundIcon(words("Octave down", "یک هنگام بم‌تر"), enabled = controller.octave > SynthController.MIN_OCTAVE, onClick = { controller.shiftOctave(-1) }) {
             Minus()
         }
         Label(
-            Notes.fullName((controller.octave + 1) * 12 + controller.root),
-            modifier = Modifier.semantics { contentDescription = "Lowest note" },
+            pitch((controller.octave + 1) * 12 + controller.root, octave = true),
+            modifier = Modifier.semantics { contentDescription = words("Lowest note", "بم‌ترین صدا") },
         )
-        RoundIcon("Octave up", enabled = controller.octave < SynthController.MAX_OCTAVE, onClick = { controller.shiftOctave(1) }) {
+        RoundIcon(words("Octave up", "یک هنگام زیرتر"), enabled = controller.octave < SynthController.MAX_OCTAVE, onClick = { controller.shiftOctave(1) }) {
             Plus()
         }
     }

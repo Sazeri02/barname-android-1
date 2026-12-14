@@ -13,8 +13,8 @@ android {
         applicationId = "com.barname.prism"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -26,6 +26,20 @@ android {
                 arguments += listOf("-DANDROID_STL=c++_shared")
                 cppFlags += listOf("-std=c++17")
             }
+        }
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("standard") {
+            dimension = "edition"
+            isDefault = true
+            buildConfigField("boolean", "PERSIAN", "false")
+        }
+        create("persian") {
+            dimension = "edition"
+            applicationIdSuffix = ".fa"
+            buildConfigField("boolean", "PERSIAN", "true")
         }
     }
 
@@ -51,6 +65,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
         prefab = true
     }
@@ -104,4 +119,10 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// Preserve the project-wide verification command after introducing editions.
+tasks.register("testDebugUnitTest") {
+    group = "verification"
+    dependsOn("testStandardDebugUnitTest", "testPersianDebugUnitTest")
 }

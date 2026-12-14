@@ -48,11 +48,11 @@ public:
         right_.prepare(static_cast<int>(sampleRate * 0.05f));
         phase_ = 0.f;
     }
-    inline void process(float& l, float& r, float mix) {
+    inline void process(float& l, float& r, float mix, float rate) {
         left_.push(l);
         right_.push(r);
         if (mix <= 0.0005f) return;
-        phase_ += 0.27f / fs_;
+        phase_ += rate / fs_;
         if (phase_ >= 1.f) phase_ -= 1.f;
         float phaseR = phase_ + 0.25f;
         if (phaseR >= 1.f) phaseR -= 1.f;
@@ -84,6 +84,9 @@ public:
         dampL_ = dampR_ = 0.f;
         timeCoef_ = onePoleCoef(0.12f, sampleRate);
         dampCoef_ = 1.f - std::exp(-kTwoPi * 3800.f / sampleRate);
+    }
+    void setTone(float hz) {
+        dampCoef_ = 1.f - std::exp(-kTwoPi * hz / fs_);
     }
     inline void process(float& l, float& r, float time, float feedback, float mix) {
         timeSmooth_ += (time - timeSmooth_) * timeCoef_;
@@ -262,7 +265,15 @@ public:
         shifter_.prepare(sampleRate);
         lfoPhase_ = 0.f;
         lastOut_ = shimmerLp_ = shimmerHp_ = 0.f;
+        size_ = -1.f;
+        low_ = 0.f;
+        bassCoef_ = 1.f - std::exp(-kTwoPi * 125.f / fs_);
+        early_.prepare(static_cast<int>(0.04f * fs_));
         setSize(0.7f);
+    }
+
+    void setAir(float hz) {
+        dampCoef_ = 1.f - std::exp(-kTwoPi * hz / fs_);
     }
 
     void setSize(float size) {
@@ -278,12 +289,18 @@ public:
     // bloom upwards into a choir of harmonics.
     inline void process(float inL, float inR, float& outL, float& outR, float shimmer = 0.f) {
         float x = (inL + inR) * 0.35f;
-        if (shimmer > 0.0005f) {
-            const float up = shifter_.process(lastOut_);
-            shimmerLp_ += (up - shimmerLp_) * shimmerLpCoef_;
-            shimmerHp_ += (shimmerLp_ - shimmerHp_) * shimmerHpCoef_;
-            x += fastTanh((shimmerLp_ - shimmerHp_) * shimmer * 0.62f);
-        }
+        // Leave the bass in the direct signal. Short, asymmetric reflections
+        // give the room a stereo onset before the diffuse tail arrives.
+        low_ += (x - low_) * bassCoef_;
+        x -= low_;
+        early_.push(x);
+        const float earlyL = early_.read(0.0113f * fs_) - 0.58f * early_.read(0.0247f * fs_);
+        const float earlyR = early_.read(0.0161f * fs_) - 0.58f * early_.read(0.0301f * fs_);
+        // Keep the shifter moving even at zero mix so old notes cannot reappear.
+        const float up = shifter_.process(lastOut_);
+        shimmerLp_ += (up - shimmerLp_) * shimmerLpCoef_;
+        shimmerHp_ += (shimmerLp_ - shimmerHp_) * shimmerHpCoef_;
+        x += fastTanh((shimmerLp_ - shimmerHp_) * shimmer * 0.38f);
         for (auto& d : diffusers_) x = d.process(x, 0.62f);
 
         lfoPhase_ += 0.31f / fs_;
@@ -307,12 +324,17 @@ public:
             const float in = (i & 1) ? x : -x;
             lines_[i].push(y[i] - house + in);
         }
-        outL = (y[0] + y[2] + y[4] + y[6]) * 0.5f;
-        outR = (y[1] + y[3] + y[5] + y[7]) * 0.5f;
+        // Balanced taps avoid opposite-polarity low end when summed to mono.
+        outL = (y[0] + y[1] - y[4] - y[5]) * 0.45f;
+        outR = (y[2] + y[3] - y[6] - y[7]) * 0.45f;
         lastOut_ = (outL + outR) * 0.5f;
+        outL += 0.32f * earlyL;
+        outR += 0.32f * earlyR;
     }
 
 private:
+    DelayLine early_;
+    float low_ = 0.f, bassCoef_ = 0.f;
     DelayLine lines_[kLines];
     AllPass diffusers_[4];
     float lengths_[kLines] = {};

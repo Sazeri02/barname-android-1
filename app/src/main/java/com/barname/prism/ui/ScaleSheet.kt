@@ -12,18 +12,20 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -57,11 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.barname.prism.model.LaneSize
-import com.barname.prism.model.Notes
-import com.barname.prism.model.PitchColors
-import com.barname.prism.model.Scales
-import com.barname.prism.model.SynthController
+import com.barname.prism.model.*
 import com.barname.prism.ui.theme.PrismColors
 import com.barname.prism.ui.theme.PrismType
 import kotlin.math.PI
@@ -98,7 +96,7 @@ fun ScaleSheet(controller: SynthController, onClose: () -> Unit) {
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 760.dp)
+                .widthIn(max = 880.dp)
                 .drawBehind { halo(rootColor, 0.45f, 28.dp.toPx()) }
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(PrismColors.Haze, PrismColors.Dusk, PrismColors.InkDeep)))
@@ -106,53 +104,56 @@ fun ScaleSheet(controller: SynthController, onClose: () -> Unit) {
                 // Taps inside the sheet must not close it.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("Key and scale", style = PrismType.presetName.copy(fontSize = PrismType.presetName.fontSize * 1.2f))
+                Label(words("Key and scale", "پایه و گام"), style = PrismType.presetName.copy(fontSize = PrismType.presetName.fontSize * 1.2f))
                 Spacer(Modifier.weight(1f))
-                Pill(onClick = onClose, description = "Close key and scale") { Label("Done") }
+                Pill(onClick = onClose, description = words("Close key and scale", "بستن گزینش گام")) { Label(words("Done", "انجام شد")) }
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                KeyWheel(controller)
-                Column(Modifier.weight(1f)) {
-                    SectionLabel("Scale")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Scales.all.forEachIndexed { i, scale ->
-                            Chip(
-                                scale.name,
-                                selected = controller.scaleIndex == i,
-                                onClick = { controller.scaleIndex = i },
-                                accent = rootColor,
-                            )
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val choices = if (maxWidth >= 540.dp) maxWidth - WheelSize - 21.dp else maxWidth
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    KeyWheel(controller)
+                    Column(Modifier.width(choices)) {
+                        SectionLabel(words("Scale", "گام"))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Scales.all.forEachIndexed { i, scale ->
+                                Chip(
+                                    scale.title(),
+                                    selected = controller.scaleIndex == i,
+                                    onClick = { controller.scaleIndex = i },
+                                    accent = rootColor,
+                                )
+                            }
                         }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column {
-                            SectionLabel("Lane width")
-                            Segmented(
-                                options = LaneSize.entries.toList(),
-                                selected = controller.laneSize,
-                                label = { it.label },
-                                onSelect = { controller.laneSize = it },
-                            )
-                        }
-                        Column {
-                            SectionLabel("Haptics")
-                            Segmented(
-                                options = listOf(true, false),
-                                selected = controller.haptics,
-                                label = { if (it) "On" else "Off" },
-                                onSelect = { controller.haptics = it },
-                            )
+                        Spacer(Modifier.height(16.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column {
+                                SectionLabel(words("Lane width", "پهنای پرده"))
+                                Segmented(
+                                    options = LaneSize.entries.toList(),
+                                    selected = controller.laneSize,
+                                    label = { it.title },
+                                    onSelect = { controller.laneSize = it },
+                                )
+                            }
+                            Column {
+                                SectionLabel(words("Haptics", "لرزش لمسی"))
+                                Segmented(
+                                    options = listOf(true, false),
+                                    selected = controller.haptics,
+                                    label = { if (it) words("On", "روشن") else words("Off", "خاموش") },
+                                    onSelect = { controller.haptics = it },
+                                )
+                            }
                         }
                     }
                 }
@@ -234,12 +235,12 @@ private fun KeyWheel(controller: SynthController) {
         // The hub: the key's name, large, in its own colour.
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Label(
-                Notes.name(controller.root),
+                pitch(controller.root),
                 style = PrismType.chordBloom.copy(fontSize = 30.sp, textAlign = TextAlign.Center),
                 color = PitchColors.glow(controller.root.toFloat()),
             )
             Label(
-                scale.shortName.lowercase(),
+                scale.title(true),
                 style = PrismType.caption.copy(textAlign = TextAlign.Center),
                 modifier = Modifier.widthIn(max = 96.dp),
             )
@@ -266,7 +267,7 @@ private fun KeyNode(pitchClass: Int, slot: Int, selected: Boolean, inScale: Bool
     val a = slot / 12f * 2f * PI.toFloat()
     Box(
         modifier = Modifier
-            .offset { IntOffset((sin(a) * ring.toPx()).roundToInt(), (-cos(a) * ring.toPx()).roundToInt()) }
+            .absoluteOffset { IntOffset((sin(a) * ring.toPx()).roundToInt(), (-cos(a) * ring.toPx()).roundToInt()) }
             .graphicsLayer { scaleX = pop; scaleY = pop }
             .drawBehind { halo(color, lit, size.minDimension / 2f) }
             .size(NodeSize)
@@ -292,13 +293,13 @@ private fun KeyNode(pitchClass: Int, slot: Int, selected: Boolean, inScale: Bool
                 onClick = onClick,
             )
             .semantics {
-                contentDescription = "Key of ${Notes.name(pitchClass)}"
+                contentDescription = words("Key of ", "پایهٔ ") + pitch(pitchClass)
                 this.selected = selected
             },
         contentAlignment = Alignment.Center,
     ) {
         Label(
-            Notes.name(pitchClass),
+            pitch(pitchClass),
             color = when {
                 selected -> PrismColors.Ink
                 inScale -> PrismColors.Paper

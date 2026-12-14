@@ -71,6 +71,8 @@ private:
     Reverb reverb_;
     Tape tape_;
     Limiter limiter_;
+    float chorusMix_ = 0.f, delayMix_ = 0.f, roomMix_ = 0.f;
+    float width_ = 1.f, fx_ = 1.f, shimmer_ = 0.f;
     float volumeSmooth_ = 0.8f;
 
     // Tape wow and flutter, applied to every voice as pitch.

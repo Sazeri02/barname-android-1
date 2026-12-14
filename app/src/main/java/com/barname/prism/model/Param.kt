@@ -1,7 +1,7 @@
 package com.barname.prism.model
 
-import kotlin.math.ln
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -50,9 +50,14 @@ enum class Param(
     Tremolo(26, "Tremolo", 0f, 1f, 0f),
     TremoloRate(27, "Rotor", 0.5f, 9f, 4.5f, Curve.Exponential, Display.Rate),
     Shimmer(28, "Shimmer", 0f, 1f, 0f),
-    Tape(29, "Tape", 0f, 1f, 0f);
+    Tape(29, "Tape", 0f, 1f, 0f),
+    ChorusRate(30, "Drift", 0.05f, 2f, 0.27f, Curve.Exponential, Display.Rate),
+    DelayTone(31, "Tone", 450f, 14_000f, 3800f, Curve.Exponential, Display.Hertz),
+    Air(32, "Air", 800f, 16_000f, 5200f, Curve.Exponential, Display.Hertz),
+    Width(33, "Width", 0f, 1.5f, 1f, display = Display.Width),
+    Fx(34, "FX blend", 0f, 1f, 1f);
 
-    enum class Display { Percent, Hertz, Seconds, Rate, Wave }
+    enum class Display { Percent, Hertz, Seconds, Rate, Wave, Width }
 
     /** Knob position (0..1) for a real value. */
     fun toNormalized(value: Float): Float {
@@ -75,6 +80,7 @@ enum class Param(
     }
 
     fun format(value: Float): String = when (display) {
+        Display.Width -> "${(value * 100f).roundToInt()}%"
         Display.Percent -> "${((value - min) / (max - min) * 100f).roundToInt()}%"
         Display.Hertz -> if (value >= 1000f) {
             val k = value / 1000f
@@ -87,7 +93,7 @@ enum class Param(
             value < 1f -> "${(value * 1000f).roundToInt()} ms"
             else -> "${(value * 10f).roundToInt() / 10f} s"
         }
-        Display.Rate -> "${(value * 10f).roundToInt() / 10f} Hz"
+        Display.Rate -> "${(value * 100f).roundToInt() / 100f} Hz"
         Display.Wave -> waveName(value)
     }
 

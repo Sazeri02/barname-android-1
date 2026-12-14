@@ -35,7 +35,12 @@ enum Param : int {
     kTremoloRate = 27,   // Hz
     kShimmer = 28,       // 0..1   octave-up feedback into the reverb
     kTape = 29,          // 0..1   wow, flutter, saturation and roll-off
-    kParamCount = 30
+    kChorusRate = 30,    // Hz
+    kDelayTone = 31,     // Hz, feedback low-pass
+    kAir = 32,           // Hz, hall absorption cutoff
+    kWidth = 33,         // 0..1.5, stereo side gain
+    kFx = 34,            // 0..1, full rack blend
+    kParamCount = 35
 };
 
 enum Engine : int {
@@ -79,6 +84,11 @@ inline constexpr float kParamDefaults[kParamCount] = {
     4.5f,   // tremolo rate
     0.0f,   // shimmer
     0.0f,   // tape
+    0.27f,  // chorus rate
+    3800.f, // echo tone
+    5200.f, // hall air
+    1.f,    // width
+    1.f,    // rack blend
 };
 
 } // namespace prism

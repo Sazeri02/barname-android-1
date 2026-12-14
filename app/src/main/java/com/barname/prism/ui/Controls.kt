@@ -56,9 +56,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+import com.barname.prism.model.*
 import com.barname.prism.ui.theme.PrismColors
 import com.barname.prism.ui.theme.PrismType
+import kotlinx.coroutines.launch
 
 /** Colour for text and glyphs inside a control, set by the control's state. */
 val LocalTint = compositionLocalOf { PrismColors.Paper }
@@ -152,13 +153,13 @@ fun Pill(
             .drawBehind { halo(accent, lit + press * 0.6f) }
             .height(height)
             .defaultMinSize(minWidth = height)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(16.dp))
             .background(PrismColors.glassFill)
             .drawBehind {
-                if (lit > 0f) drawRect(PrismColors.Paper, alpha = lit)
+                if (lit > 0f) drawRect(accent, alpha = lit)
                 if (press > 0f) drawRect(accent, alpha = 0.16f * press, blendMode = BlendMode.Plus)
             }
-            .border(1.dp, PrismColors.glassRim, CircleShape)
+            .border(1.dp, PrismColors.glassRim, RoundedCornerShape(16.dp))
             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                 haptics.tap()
                 onClick()
@@ -173,7 +174,7 @@ fun Pill(
 }
 
 /** Glass background shared by grouped controls. */
-fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = CircleShape): Modifier = this
+fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp)): Modifier = this
     .clip(shape)
     .background(PrismColors.glassFill)
     .border(1.dp, PrismColors.glassRim, shape)

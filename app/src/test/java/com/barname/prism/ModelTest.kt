@@ -1,12 +1,6 @@
 package com.barname.prism
 
-import com.barname.prism.model.Category
-import com.barname.prism.model.Engine
-import com.barname.prism.model.Notes
-import com.barname.prism.model.Param
-import com.barname.prism.model.PitchColors
-import com.barname.prism.model.Presets
-import com.barname.prism.model.Scales
+import com.barname.prism.model.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -15,8 +9,8 @@ import org.junit.Test
 class ModelTest {
     @Test
     fun paramIdsMatchTheNativeEnum() {
-        // app/src/main/cpp/dsp/Params.h numbers parameters 0..29 in declaration order.
-        assertEquals((0 until 30).toList(), Param.entries.map { it.id }.sorted())
+        // app/src/main/cpp/dsp/Params.h numbers parameters 0..34 in declaration order.
+        assertEquals((0 until 35).toList(), Param.entries.map { it.id }.sorted())
         assertEquals(Param.entries.map { it.ordinal }, Param.entries.map { it.id })
         assertEquals(Param.entries.size, Param.entries.map { it.id }.toSet().size)
     }
@@ -105,5 +99,34 @@ class ModelTest {
         // Octaves share a colour.
         assertEquals(PitchColors.lane(2f), PitchColors.lane(14f))
         assertNotEquals(PitchColors.lane(0f), PitchColors.lane(6f))
+    }
+
+    @Test
+    fun localizedReadingsAndChordNames() {
+        val forbidden = if (persian) Regex("[A-Za-z0-9]") else Regex("[\u0600-\u06ff]")
+        fun verify(value: String) {
+            assertTrue(value, value.isNotBlank() && !forbidden.containsMatchIn(value))
+        }
+        for (p in Presets.all) verify(p.title)
+        for (engine in Engine.entries) {
+            verify(engine.title)
+            verify(engine.description)
+            verify(engine.timbre)
+            for (i in 0..100) verify(reading(engine.formatColor(i / 100f)))
+        }
+        for (param in Param.entries) {
+            verify(param.title)
+            for (i in 0..100) verify(reading(param.format(param.fromNormalized(i / 100f))))
+        }
+        for (root in 0..11) for (scale in Scales.all) {
+            verify(scale.title())
+            verify(scale.title(true))
+            val notes = Notes.laneNotes(root, scale, 3, 24)
+            for (lane in scale.steps.indices) for (mode in ChordMode.entries) {
+                val intervals = mode.intervals(lane, scale.steps.size) { notes[it] }
+                verify(harmony(ChordNames.name(notes[lane], intervals)))
+                verify(pitch(notes[lane], true))
+            }
+        }
     }
 }

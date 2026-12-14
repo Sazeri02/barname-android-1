@@ -1,17 +1,24 @@
 package com.barname.prism
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.barname.prism.audio.PreviewSynth
-import com.barname.prism.model.ChordMode
-import com.barname.prism.model.Presets
-import com.barname.prism.model.Strum
-import com.barname.prism.model.SynthController
+import com.barname.prism.model.*
 import com.barname.prism.ui.PrismApp
+import com.barname.prism.ui.panel.Page
 import com.barname.prism.ui.play.PlayField
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,7 +81,19 @@ class ScreenshotTest {
     private fun up(id: Long) = compose.runOnIdle { field.up(id, System.nanoTime()) }
 
     private fun capture(name: String) {
-        compose.onRoot().captureRoboImage("../docs/screenshots/$name.png")
+        val invalid = if (persian) Regex("[a-zA-Z0-9]") else Regex("[\u0600-\u06ff]")
+        val nodes = compose.onAllNodes(SemanticsMatcher("all") { true }, useUnmergedTree = true)
+        for (node in nodes.fetchSemanticsNodes()) {
+            val config = node.config
+            val labels = buildList {
+                config.getOrNull(SemanticsProperties.Text)?.forEach { add(it.text) }
+                config.getOrNull(SemanticsProperties.ContentDescription)?.let { addAll(it) }
+                config.getOrNull(SemanticsProperties.StateDescription)?.let { add(it) }
+            }
+            for (text in labels) assertTrue("$name: $text", !invalid.containsMatchIn(text))
+        }
+        val folder = if (persian) "fa/" else ""
+        compose.onRoot().captureRoboImage("../docs/screenshots/$folder$name.png")
     }
 
     @Test
@@ -122,7 +141,7 @@ class ScreenshotTest {
             scaleIndex = 0
             chordMode = ChordMode.Seventh
         }
-        compose.onNodeWithContentDescription("Chords and strum").performClick()
+        compose.onNodeWithContentDescription(words("Chords and strum", "هم‌صدایی و شیوهٔ نواختن")).performClick()
         frames(400)
         capture("chords")
     }
@@ -146,7 +165,7 @@ class ScreenshotTest {
     @Test
     fun keyAndScale() {
         launch { root = 3; scaleIndex = 0 }
-        compose.onNodeWithContentDescription("Key and scale").performClick()
+        compose.onNodeWithContentDescription(words("Key and scale", "پایه و گام")).performClick()
         frames(400)
         capture("key-and-scale")
     }
@@ -159,6 +178,10 @@ class ScreenshotTest {
         down(2, 0.6f, 0.35f)
         frames(300)
         capture("compact-phone")
+        compose.onNodeWithContentDescription(words("Sound panel", "تنظیم صدا")).performClick()
+        frames(350)
+        assertTrue(field.layout!!.height > 90f)
+        capture("compact-studio")
     }
 
     @Test
@@ -189,5 +212,40 @@ class ScreenshotTest {
         slide(3, 0.74f, 0.33f, 0.69f, 0.28f, steps = 10)
         frames(200)
         capture("free-and-hold")
+    }
+
+    @Test
+    fun effects() {
+        launch(panelOpen = true) { preset("Silver rain") }
+        compose.onNodeWithText(Page.Space.title).performClick()
+        frames(350)
+        val pad = words("Drag across for echo, up for reverb", "برای پژواک به چپ و برای طنین به بالا بکشید")
+        compose.onNodeWithContentDescription(pad).performTouchInput {
+            click(Offset(width * 0.32f, height * 0.39f))
+        }
+        frames(120)
+        assertEquals(if (persian) .68f else .32f, controller[Param.DelayMix], .01f)
+        assertEquals(.61f, controller[Param.ReverbMix], .01f)
+        capture("space")
+        compose.onNodeWithText(Page.Motion.title).performClick()
+        frames(200)
+        capture("motion")
+        compose.onNodeWithText(Page.Master.title).performClick()
+        frames(200)
+        capture("master")
+    }
+
+    @Test
+    fun browse() {
+        launch { preset("Horizon") }
+        compose.onNodeWithText(controller.preset.title).performClick()
+        frames(380)
+        compose.onNodeWithText(Category.Nocturne.title).performClick()
+        frames(180)
+        val patch = Presets.indexOf("Amber felt")
+        compose.onNodeWithText(Presets.all[patch].title).performClick()
+        frames(350)
+        assertEquals(patch, controller.presetIndex)
+        capture("library")
     }
 }
