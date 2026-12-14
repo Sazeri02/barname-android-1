@@ -1,0 +1,62 @@
+#pragma once
+
+namespace prism {
+
+// Parameter ids. Values are in real units (Hz, seconds, 0..1 amounts).
+// Keep in sync with com.barname.prism.model.Param on the Kotlin side.
+enum Param : int {
+    kShape = 0,          // 0..3   sine -> triangle -> saw -> square
+    kSpread = 1,         // 0..1   unison detune / stereo width
+    kSub = 2,            // 0..1   sub oscillator level
+    kNoise = 3,          // 0..1   noise level
+    kCutoff = 4,         // Hz     filter cutoff
+    kResonance = 5,      // 0..1
+    kFilterEnv = 6,      // 0..1   filter envelope depth (up to +6 octaves)
+    kTouchDepth = 7,     // 0..1   how far the vertical touch axis moves the cutoff
+    kAttack = 8,         // s
+    kDecay = 9,          // s
+    kSustain = 10,       // 0..1
+    kRelease = 11,       // s
+    kGlide = 12,         // s
+    kVibratoRate = 13,   // Hz
+    kVibratoDepth = 14,  // 0..1   (up to half a semitone)
+    kChorus = 15,        // 0..1
+    kDelayTime = 16,     // s
+    kDelayFeedback = 17, // 0..0.9
+    kDelayMix = 18,      // 0..1
+    kReverbSize = 19,    // 0..1
+    kReverbMix = 20,     // 0..1
+    kVolume = 21,        // 0..1
+    kDrive = 22,         // 0..1
+    kFilterDecay = 23,   // s
+    kParamCount = 24
+};
+
+inline constexpr float kParamDefaults[kParamCount] = {
+    2.0f,   // shape
+    0.25f,  // spread
+    0.25f,  // sub
+    0.0f,   // noise
+    2400.f, // cutoff
+    0.3f,   // resonance
+    0.35f,  // filter env
+    0.6f,   // touch depth
+    0.01f,  // attack
+    0.6f,   // decay
+    0.75f,  // sustain
+    0.6f,   // release
+    0.06f,  // glide
+    5.2f,   // vibrato rate
+    0.2f,   // vibrato depth
+    0.3f,   // chorus
+    0.36f,  // delay time
+    0.35f,  // delay feedback
+    0.2f,   // delay mix
+    0.7f,   // reverb size
+    0.3f,   // reverb mix
+    0.8f,   // volume
+    0.15f,  // drive
+    0.5f,   // filter decay
+};
+
+} // namespace prism

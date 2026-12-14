@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Spectrum fan leaving the right face of the prism. -->
+    <path android:pathData="M61.5,52.5 L86,40" android:strokeColor="#FFFF6B7F" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:pathData="M61.5,52.5 L86,45.2" android:strokeColor="#FFFF9D57" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:pathData="M61.5,52.5 L86,50.4" android:strokeColor="#FFF0D45A" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:pathData="M61.5,52.5 L86,55.6" android:strokeColor="#FF6BDE8E" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:pathData="M61.5,52.5 L86,60.8" android:strokeColor="#FF55BEFF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:pathData="M61.5,52.5 L86,66" android:strokeColor="#FFA486FF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <!-- White beam entering the left face. -->
+    <path android:pathData="M22,60 L42.5,52.5" android:strokeColor="#FFF2F0FF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <!-- The prism. -->
+    <path
+        android:pathData="M52,31 L71,74 L33,74 Z"
+        android:fillColor="#26F2F0FF"
+        android:strokeColor="#FFF2F0FF"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round" />
+</vector>
